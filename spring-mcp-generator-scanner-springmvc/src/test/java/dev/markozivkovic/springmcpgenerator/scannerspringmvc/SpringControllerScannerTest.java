@@ -115,6 +115,22 @@ class SpringControllerScannerTest {
     }
 
     @Test
+    void analyzeReportContainsSupportedAndUnsupportedOperations() {
+        SpringControllerScanner scanner = new SpringControllerScanner();
+
+        SpringControllerScanner.ControllerScanReport report = scanner.analyzeControllerClasses(List.of(MixedSupportController.class));
+
+        assertEquals(2, report.operations().size());
+        assertEquals(1, report.supportedTools().size());
+        assertEquals("MixedSupportController.list", report.supportedTools().get(0).operationId());
+
+        long unsupportedCount = report.operations().stream().filter(operation -> !operation.supported()).count();
+        assertEquals(1, unsupportedCount);
+        assertTrue(report.operations().stream()
+                .anyMatch(operation -> !operation.supported() && operation.detail().contains("@RequestPart")));
+    }
+
+    @Test
     void scansSourceDirectoryAndMapsIntoCanonicalReaderSpec() throws Exception {
         Path sourceRoot = tempDir.resolve("src");
         Path packageDir = sourceRoot.resolve("demo");
@@ -226,6 +242,20 @@ class SpringControllerScannerTest {
 
         @PostMapping("/generic")
         public String bad(@RequestBody List<? extends Number> payload) {
+            return "bad";
+        }
+    }
+
+    @RestController
+    static class MixedSupportController {
+
+        @GetMapping("/ok")
+        public String list(@RequestParam(name = "q", required = false) String q) {
+            return "ok";
+        }
+
+        @PostMapping("/bad")
+        public String upload(@RequestPart("file") MultipartFile file) {
             return "bad";
         }
     }

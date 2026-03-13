@@ -29,6 +29,11 @@
             <artifactId>spring-mcp-generator-codegen</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>dev.markozivkovic</groupId>
+            <artifactId>spring-mcp-generator-scanner-springmvc</artifactId>
+            <version>${project.version}</version>
+        </dependency>
 
         <dependency>
             <groupId>org.apache.maven</groupId>

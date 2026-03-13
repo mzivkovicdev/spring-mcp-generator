@@ -2,7 +2,7 @@
 
 ## Maven plugin parameters
 
-- `springMcp.inputSpec` (required): path to OpenAPI 3.x file
+- `springMcp.inputSpec` (required for `generate`, `validate`, `dry-run`): path to OpenAPI 3.x file
 - `springMcp.generatorConfig` (optional): path to `mcp-generator.yaml`
 - `springMcp.outputDirectory` (optional): output directory for generated project
 
@@ -99,6 +99,37 @@ Run the generated Spring Boot skeleton:
 ```bash
 mvn spring-boot:run -f /path/to/generated-project/pom.xml
 ```
+
+## Controller analysis goal
+
+Run controller analysis with Maven:
+
+```bash
+mvn -pl spring-mcp-generator-maven-plugin -am \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:analyze-controllers \
+  -DspringMcp.controllerScanMode=auto \
+  -DspringMcp.failOnUnsupported=false
+```
+
+Controller analysis parameters:
+- `springMcp.controllerScanMode` (`auto` | `compiled` | `source`, default `auto`)
+- `springMcp.controllerScanPath` (optional directory override)
+- `springMcp.writeControllerAnalysis` (`true`/`false`, default `true`)
+- `springMcp.controllerAnalysisOutputFile` (default `${project.build.directory}/controller-analysis.json`)
+- `springMcp.failOnUnsupported` (`true`/`false`, default `true`)
+
+`auto` mode behavior:
+- if `controllerScanPath` is provided, detect `.class` vs `.java` content
+- otherwise prefer `${project.build.outputDirectory}` when `.class` files exist
+- fallback to `${project.basedir}/src/main/java` when `.java` files exist
+
+Analysis report includes:
+- discovered controller classes/method signatures
+- derived operation identity and tool names
+- HTTP method + path
+- input field mapping summary
+- per-operation status (`SUPPORTED` / `UNSUPPORTED`)
+- unsupported detail messages
 
 ## Generated upstream runtime configuration
 

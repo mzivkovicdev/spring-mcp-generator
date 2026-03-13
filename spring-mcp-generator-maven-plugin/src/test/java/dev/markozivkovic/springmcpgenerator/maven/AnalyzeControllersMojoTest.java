@@ -1,0 +1,161 @@
+package dev.markozivkovic.springmcpgenerator.maven;
+
+import org.apache.maven.plugin.MojoFailureException;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.File;
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class AnalyzeControllersMojoTest {
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void writesControllerAnalysisReportForSupportedControllers() throws Exception {
+        Path sourceRoot = tempDir.resolve("src");
+        Path packageDir = sourceRoot.resolve("demo");
+        Files.createDirectories(packageDir);
+
+        Files.writeString(packageDir.resolve("OrdersController.java"), """
+                package demo;
+
+                import org.springframework.web.bind.annotation.GetMapping;
+                import org.springframework.web.bind.annotation.RequestParam;
+                import org.springframework.web.bind.annotation.RestController;
+
+                @RestController
+                public class OrdersController {
+
+                    @GetMapping(\"/orders\")
+                    public String list(@RequestParam(name = \"q\", required = false) String q) {
+                        return \"ok\";
+                    }
+                }
+                """);
+
+        Path report = tempDir.resolve("controller-analysis.json");
+
+        AnalyzeControllersMojo mojo = configuredMojo(sourceRoot, report, true);
+        mojo.execute();
+
+        assertTrue(Files.exists(report));
+        String content = Files.readString(report);
+        assertTrue(content.contains("\"status\": \"SUPPORTED\""));
+        assertTrue(content.contains("\"path\": \"/orders\""));
+        assertTrue(content.contains("\"toolName\": \"orders_controller_list\""));
+    }
+
+    @Test
+    void failsWhenUnsupportedControllersFoundAndFailOnUnsupportedEnabled() throws Exception {
+        Path sourceRoot = tempDir.resolve("src");
+        Path packageDir = sourceRoot.resolve("demo");
+        Files.createDirectories(packageDir);
+
+        Files.writeString(packageDir.resolve("UploadController.java"), """
+                package demo;
+
+                import org.springframework.web.bind.annotation.PostMapping;
+                import org.springframework.web.bind.annotation.RequestPart;
+                import org.springframework.web.bind.annotation.RestController;
+                import org.springframework.web.multipart.MultipartFile;
+
+                @RestController
+                public class UploadController {
+
+                    @PostMapping(\"/upload\")
+                    public String upload(@RequestPart(\"file\") MultipartFile file) {
+                        return \"ok\";
+                    }
+                }
+                """);
+
+        Path report = tempDir.resolve("controller-analysis.json");
+        AnalyzeControllersMojo mojo = configuredMojo(sourceRoot, report, true);
+
+        MojoFailureException ex = assertThrows(MojoFailureException.class, mojo::execute);
+        assertTrue(ex.getMessage().contains("unsupported patterns"));
+
+        assertTrue(Files.exists(report));
+        String content = Files.readString(report);
+        assertTrue(content.contains("\"status\": \"UNSUPPORTED\""));
+        assertTrue(content.contains("@RequestPart"));
+    }
+
+    @Test
+    void allowsUnsupportedControllersWhenFailOnUnsupportedDisabled() throws Exception {
+        Path sourceRoot = tempDir.resolve("src");
+        Path packageDir = sourceRoot.resolve("demo");
+        Files.createDirectories(packageDir);
+
+        Files.writeString(packageDir.resolve("MixedController.java"), """
+                package demo;
+
+                import org.springframework.web.bind.annotation.GetMapping;
+                import org.springframework.web.bind.annotation.PostMapping;
+                import org.springframework.web.bind.annotation.RequestPart;
+                import org.springframework.web.bind.annotation.RestController;
+                import org.springframework.web.multipart.MultipartFile;
+
+                @RestController
+                public class MixedController {
+
+                    @GetMapping(\"/ok\")
+                    public String ok() {
+                        return \"ok\";
+                    }
+
+                    @PostMapping(\"/bad\")
+                    public String bad(@RequestPart(\"file\") MultipartFile file) {
+                        return \"bad\";
+                    }
+                }
+                """);
+
+        Path report = tempDir.resolve("controller-analysis.json");
+        AnalyzeControllersMojo mojo = configuredMojo(sourceRoot, report, false);
+        mojo.execute();
+
+        String content = Files.readString(report);
+        assertTrue(content.contains("\"status\": \"SUPPORTED\""));
+        assertTrue(content.contains("\"status\": \"UNSUPPORTED\""));
+    }
+
+    private AnalyzeControllersMojo configuredMojo(Path sourceRoot, Path reportPath, boolean failOnUnsupported) throws Exception {
+        AnalyzeControllersMojo mojo = new AnalyzeControllersMojo();
+
+        setField(mojo, "controllerScanPath", sourceRoot.toFile());
+        setField(mojo, "controllerScanMode", "source");
+        setField(mojo, "writeControllerAnalysis", true);
+        setField(mojo, "controllerAnalysisOutputFile", reportPath.toFile());
+        setField(mojo, "failOnUnsupported", failOnUnsupported);
+        setField(mojo, "projectBuildOutputDirectory", tempDir.resolve("classes").toFile());
+        setField(mojo, "projectSourceDirectory", sourceRoot.toFile());
+
+        // Keep defaults for unrelated OpenAPI generation parameters.
+        setField(mojo, "outputDirectory", tempDir.resolve("generated").toFile());
+
+        return mojo;
+    }
+
+    private void setField(Object target, String fieldName, Object value) throws Exception {
+        Class<?> type = target.getClass();
+        while (type != null) {
+            try {
+                Field field = type.getDeclaredField(fieldName);
+                field.setAccessible(true);
+                field.set(target, value);
+                return;
+            } catch (NoSuchFieldException ignored) {
+                type = type.getSuperclass();
+            }
+        }
+        throw new IllegalArgumentException("Field not found: " + fieldName + " on " + target.getClass().getName());
+    }
+}

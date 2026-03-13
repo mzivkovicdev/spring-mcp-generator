@@ -50,7 +50,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -70,6 +70,11 @@ public class SpringControllerScanner {
     private static final Set<String> SUPPORTED_HTTP_METHODS = Set.of("GET", "POST", "PUT", "PATCH", "DELETE");
 
     public List<ToolDefinition> scanSourceDirectory(Path sourceDirectory) {
+        ControllerScanReport report = analyzeSourceDirectory(sourceDirectory);
+        return failIfUnsupportedOrEmpty(report);
+    }
+
+    public ControllerScanReport analyzeSourceDirectory(Path sourceDirectory) {
         validateDirectory(sourceDirectory, "Spring source directory");
 
         List<Path> sourceFiles = listFiles(sourceDirectory, ".java");
@@ -86,13 +91,18 @@ public class SpringControllerScanner {
 
         try {
             compileSourceFiles(sourceFiles, tempOutput);
-            return scanCompiledClasses(tempOutput);
+            return analyzeCompiledClasses(tempOutput);
         } finally {
             deleteRecursively(tempOutput);
         }
     }
 
     public List<ToolDefinition> scanCompiledClasses(Path classesDirectory) {
+        ControllerScanReport report = analyzeCompiledClasses(classesDirectory);
+        return failIfUnsupportedOrEmpty(report);
+    }
+
+    public ControllerScanReport analyzeCompiledClasses(Path classesDirectory) {
         validateDirectory(classesDirectory, "Spring compiled classes directory");
 
         List<Path> classFiles = listFiles(classesDirectory, ".class").stream()
@@ -104,10 +114,15 @@ public class SpringControllerScanner {
         }
 
         List<Class<?>> classes = loadClasses(classesDirectory, classFiles);
-        return scanControllerClasses(classes);
+        return analyzeControllerClasses(classes);
     }
 
     public List<ToolDefinition> scanControllerClasses(List<Class<?>> candidateClasses) {
+        ControllerScanReport report = analyzeControllerClasses(candidateClasses);
+        return failIfUnsupportedOrEmpty(report);
+    }
+
+    public ControllerScanReport analyzeControllerClasses(List<Class<?>> candidateClasses) {
         Objects.requireNonNull(candidateClasses, "candidateClasses must not be null");
 
         List<Class<?>> controllers = candidateClasses.stream()
@@ -120,14 +135,10 @@ public class SpringControllerScanner {
             throw new GeneratorValidationException("No @RestController classes found among provided candidates.");
         }
 
-        List<ToolDefinition> tools = new ArrayList<>();
-        Set<String> seenOperationIds = new HashSet<>();
-        Set<String> seenToolNames = new HashSet<>();
-        Set<String> seenRouteKeys = new HashSet<>();
+        List<OperationCandidate> candidates = new ArrayList<>();
+        List<ControllerMethodAnalysis> operations = new ArrayList<>();
 
         for (Class<?> controllerClass : controllers) {
-            String classPathPrefix = resolveClassPathPrefix(controllerClass);
-
             List<Method> mappedMethods = Arrays.stream(controllerClass.getDeclaredMethods())
                     .filter(method -> Modifier.isPublic(method.getModifiers()))
                     .sorted(Comparator.comparing(Method::getName)
@@ -135,59 +146,110 @@ public class SpringControllerScanner {
                             .thenComparing(Method::toGenericString))
                     .toList();
 
+            String classPathPrefix;
+            try {
+                classPathPrefix = resolveClassPathPrefix(controllerClass);
+            } catch (GeneratorValidationException e) {
+                for (Method method : mappedMethods) {
+                    if (!hasMappingAnnotation(method)) {
+                        continue;
+                    }
+                    operations.add(unsupportedOperation(controllerClass, method, null, null, null, null, e.getMessage()));
+                }
+                continue;
+            }
+
             for (Method method : mappedMethods) {
-                Mapping mapping = resolveMethodMapping(controllerClass, method);
+                Mapping mapping;
+                try {
+                    mapping = resolveMethodMapping(controllerClass, method);
+                } catch (GeneratorValidationException e) {
+                    operations.add(unsupportedOperation(controllerClass, method, null, null, null, null, e.getMessage()));
+                    continue;
+                }
                 if (mapping == null) {
                     continue;
                 }
 
-                String fullPath = normalizePath(combinePaths(classPathPrefix, mapping.path()));
-                String routeKey = mapping.httpMethod() + " " + fullPath;
-                if (!seenRouteKeys.add(routeKey)) {
-                    throw new GeneratorValidationException("Duplicate mapping detected for route " + routeKey
-                            + ". Controller method: " + controllerClass.getName() + "#" + method.getName());
+                try {
+                    String fullPath = normalizePath(combinePaths(classPathPrefix, mapping.path()));
+                    String routeKey = mapping.httpMethod() + " " + fullPath;
+                    String operationId = controllerClass.getSimpleName() + "." + method.getName();
+                    String toolName = deriveToolName(operationId);
+                    List<SchemaField> inputFields = mapInputSchema(method, mapping, controllerClass);
+                    OutputSchema outputSchema = mapOutputSchema(method, controllerClass);
+                    String description = "Discovered from " + controllerClass.getName() + "#" + method.getName();
+
+                    ToolDefinition tool = new ToolDefinition(
+                            operationId,
+                            toolName,
+                            description,
+                            mapping.httpMethod(),
+                            fullPath,
+                            true,
+                            List.of(controllerClass.getSimpleName()),
+                            new InputSchema(inputFields),
+                            outputSchema,
+                            null,
+                            null,
+                            null
+                    );
+
+                    candidates.add(new OperationCandidate(
+                            controllerClass,
+                            method,
+                            routeKey,
+                            operationId,
+                            toolName,
+                            mapping.httpMethod(),
+                            fullPath,
+                            inputFields,
+                            outputSchema,
+                            tool
+                    ));
+                } catch (GeneratorValidationException e) {
+                    operations.add(unsupportedOperation(
+                            controllerClass,
+                            method,
+                            null,
+                            null,
+                            mapping.httpMethod(),
+                            normalizePath(combinePaths(classPathPrefix, mapping.path())),
+                            e.getMessage()
+                    ));
                 }
-
-                String operationId = controllerClass.getSimpleName() + "." + method.getName();
-                if (!seenOperationIds.add(operationId)) {
-                    throw new GeneratorValidationException("Duplicate operation identity derived from controller methods: "
-                            + operationId + ". Overloaded mapped methods are currently unsupported.");
-                }
-
-                String toolName = deriveToolName(operationId);
-                if (!seenToolNames.add(toolName)) {
-                    throw new GeneratorValidationException("Duplicate derived tool name from controller scanning: "
-                            + toolName + ". Please rename mapped methods/classes to avoid collisions.");
-                }
-
-                List<SchemaField> inputFields = mapInputSchema(method, mapping, controllerClass);
-                OutputSchema outputSchema = mapOutputSchema(method, controllerClass);
-                String description = "Discovered from " + controllerClass.getName() + "#" + method.getName();
-
-                ToolDefinition tool = new ToolDefinition(
-                        operationId,
-                        toolName,
-                        description,
-                        mapping.httpMethod(),
-                        fullPath,
-                        true,
-                        List.of(controllerClass.getSimpleName()),
-                        new InputSchema(inputFields),
-                        outputSchema,
-                        null,
-                        null,
-                        null
-                );
-                tools.add(tool);
             }
         }
 
-        if (tools.isEmpty()) {
-            throw new GeneratorValidationException("No eligible public request-mapped methods found in @RestController classes.");
+        markDuplicateErrors(candidates, OperationCandidate::routeKey, "Duplicate mapping detected for route ");
+        markDuplicateErrors(candidates, OperationCandidate::operationId,
+                "Duplicate operation identity derived from controller methods: ");
+        markDuplicateErrors(candidates, OperationCandidate::toolName,
+                "Duplicate derived tool name from controller scanning: ");
+
+        List<ToolDefinition> supportedTools = new ArrayList<>();
+        for (OperationCandidate candidate : candidates) {
+            if (candidate.errors().isEmpty()) {
+                supportedTools.add(candidate.tool());
+                operations.add(supportedOperation(candidate));
+            } else {
+                operations.add(unsupportedOperation(
+                        candidate.controllerClass(),
+                        candidate.method(),
+                        candidate.operationId(),
+                        candidate.toolName(),
+                        candidate.httpMethod(),
+                        candidate.path(),
+                        String.join(" | ", candidate.errors())
+                ));
+            }
         }
 
-        tools.sort(Comparator.comparing(ToolDefinition::toolName));
-        return List.copyOf(tools);
+        operations.sort(Comparator
+                .comparing(ControllerMethodAnalysis::controllerClass)
+                .thenComparing(ControllerMethodAnalysis::methodSignature));
+        supportedTools.sort(Comparator.comparing(ToolDefinition::toolName));
+        return new ControllerScanReport(List.copyOf(operations), List.copyOf(supportedTools));
     }
 
     private void compileSourceFiles(List<Path> sourceFiles, Path outputDirectory) {
@@ -922,5 +984,140 @@ public class SpringControllerScanner {
     }
 
     private record Mapping(String httpMethod, String path) {
+    }
+
+    private boolean hasMappingAnnotation(Method method) {
+        return method.isAnnotationPresent(RequestMapping.class)
+                || method.isAnnotationPresent(GetMapping.class)
+                || method.isAnnotationPresent(PostMapping.class)
+                || method.isAnnotationPresent(PutMapping.class)
+                || method.isAnnotationPresent(DeleteMapping.class)
+                || method.isAnnotationPresent(PatchMapping.class);
+    }
+
+    private List<ToolDefinition> failIfUnsupportedOrEmpty(ControllerScanReport report) {
+        long unsupportedCount = report.operations().stream().filter(operation -> !operation.supported()).count();
+        if (unsupportedCount > 0) {
+            String firstUnsupported = report.operations().stream()
+                    .filter(operation -> !operation.supported())
+                    .findFirst()
+                    .map(operation -> operation.controllerClass() + "#" + operation.methodSignature() + ": " + operation.detail())
+                    .orElse("Unknown unsupported controller pattern.");
+            throw new GeneratorValidationException("Controller scanning found " + unsupportedCount
+                    + " unsupported operation(s). First issue: " + firstUnsupported);
+        }
+        if (report.supportedTools().isEmpty()) {
+            throw new GeneratorValidationException("No eligible public request-mapped methods found in @RestController classes.");
+        }
+        return report.supportedTools();
+    }
+
+    private <T> void markDuplicateErrors(
+            List<OperationCandidate> candidates,
+            java.util.function.Function<OperationCandidate, T> keyExtractor,
+            String messagePrefix
+    ) {
+        Map<T, List<OperationCandidate>> grouped = new LinkedHashMap<>();
+        for (OperationCandidate candidate : candidates) {
+            grouped.computeIfAbsent(keyExtractor.apply(candidate), ignored -> new ArrayList<>()).add(candidate);
+        }
+
+        for (Map.Entry<T, List<OperationCandidate>> entry : grouped.entrySet()) {
+            if (entry.getValue().size() <= 1) {
+                continue;
+            }
+            String message = messagePrefix + entry.getKey();
+            for (OperationCandidate candidate : entry.getValue()) {
+                candidate.errors().add(message);
+            }
+        }
+    }
+
+    private ControllerMethodAnalysis supportedOperation(OperationCandidate candidate) {
+        return new ControllerMethodAnalysis(
+                candidate.controllerClass().getName(),
+                candidate.method().toGenericString(),
+                candidate.operationId(),
+                candidate.toolName(),
+                candidate.httpMethod(),
+                candidate.path(),
+                true,
+                "SUPPORTED",
+                List.copyOf(candidate.inputFields()),
+                candidate.outputSchema()
+        );
+    }
+
+    private ControllerMethodAnalysis unsupportedOperation(
+            Class<?> controllerClass,
+            Method method,
+            String operationId,
+            String toolName,
+            String httpMethod,
+            String path,
+            String detail
+    ) {
+        return new ControllerMethodAnalysis(
+                controllerClass.getName(),
+                method.toGenericString(),
+                operationId,
+                toolName,
+                httpMethod,
+                path,
+                false,
+                detail,
+                List.of(),
+                null
+        );
+    }
+
+    private record OperationCandidate(
+            Class<?> controllerClass,
+            Method method,
+            String routeKey,
+            String operationId,
+            String toolName,
+            String httpMethod,
+            String path,
+            List<SchemaField> inputFields,
+            OutputSchema outputSchema,
+            ToolDefinition tool,
+            List<String> errors
+    ) {
+        private OperationCandidate(
+                Class<?> controllerClass,
+                Method method,
+                String routeKey,
+                String operationId,
+                String toolName,
+                String httpMethod,
+                String path,
+                List<SchemaField> inputFields,
+                OutputSchema outputSchema,
+                ToolDefinition tool
+        ) {
+            this(controllerClass, method, routeKey, operationId, toolName, httpMethod, path, inputFields, outputSchema, tool,
+                    new ArrayList<>());
+        }
+    }
+
+    public record ControllerMethodAnalysis(
+            String controllerClass,
+            String methodSignature,
+            String operationId,
+            String toolName,
+            String httpMethod,
+            String path,
+            boolean supported,
+            String detail,
+            List<SchemaField> inputFields,
+            OutputSchema outputSchema
+    ) {
+    }
+
+    public record ControllerScanReport(
+            List<ControllerMethodAnalysis> operations,
+            List<ToolDefinition> supportedTools
+    ) {
     }
 }

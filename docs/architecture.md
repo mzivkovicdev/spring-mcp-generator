@@ -32,7 +32,7 @@ Spring MCP Generator uses a three-layer design:
   - FreeMarker-based template rendering (`src/main/resources/templates`)
   - project skeleton rendering/writing via explicit template models
 - `spring-mcp-generator-maven-plugin`
-  - `generate`, `validate`, `dry-run`
+  - `generate`, `validate`, `dry-run`, `analyze-controllers`
   - orchestration and Maven-facing UX
   - integration verification path for generated-project buildability
 
@@ -72,6 +72,7 @@ Current support includes:
 
 Current explicit limitations include:
 - no full Maven plugin generation flow from controller scanning yet
+- plugin support is analysis/reporting-focused (inspectability first)
 - no `@Controller`-first view/controller scanning path
 - no service-layer scanning
 - clear failures for unsupported patterns such as ambiguous mappings, multipart `@RequestPart`, and unsupported generic signatures

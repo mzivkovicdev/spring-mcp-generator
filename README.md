@@ -14,13 +14,14 @@ Implemented in this repository:
 - multi-module Maven architecture
 - OpenAPI-first input reader
 - Spring MVC controller scanning foundation module
+- Maven plugin controller analysis goal (`analyze-controllers`)
 - canonical internal model decoupled from OpenAPI classes
 - deterministic Spring Boot skeleton generation
 - generated upstream HTTP client/service delegation layer (`RestClient` based)
 - generated MCP tool handlers that delegate to the client layer
 - generated upstream runtime properties (base URL + timeouts)
 - FreeMarker (`.ftl`) template-driven text file generation
-- Maven plugin goals: `generate`, `validate`, `dry-run`
+- Maven plugin goals: `generate`, `validate`, `dry-run`, `analyze-controllers`
 - end-to-end verification that generated projects can be built with Maven
 - practical generated-runtime verification with outbound HTTP request checks
 
@@ -62,6 +63,7 @@ Spring MVC scanner foundation behavior:
 - maps supported methods into canonical `ToolDefinition` records
 - source inputs (`.java`) and compiled inputs (`.class`) are both supported for scanning
 - unsupported controller patterns fail clearly (for example ambiguous mappings, multipart `@RequestPart`, unsupported generic signatures)
+- plugin controller analysis can export deterministic JSON reports for inspection
 
 OpenAPI remains the primary and fully supported generation path.
 
@@ -99,7 +101,16 @@ mvn -pl spring-mcp-generator-maven-plugin -am \
   -DspringMcp.inputSpec="$(pwd)/examples/minimal-order-api/openapi.yaml"
 ```
 
-5. Build the generated Spring Boot project:
+5. Analyze Spring MVC controllers (foundation workflow):
+
+```bash
+mvn -pl spring-mcp-generator-maven-plugin -am \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:analyze-controllers \
+  -DspringMcp.controllerScanMode=auto \
+  -DspringMcp.failOnUnsupported=false
+```
+
+6. Build the generated Spring Boot project:
 
 ```bash
 mvn -q -DskipTests package \

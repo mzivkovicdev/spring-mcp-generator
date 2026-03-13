@@ -11,7 +11,7 @@ import java.io.File;
  */
 public abstract class AbstractGeneratorMojo extends AbstractMojo {
 
-    @Parameter(property = "springMcp.inputSpec", required = true)
+    @Parameter(property = "springMcp.inputSpec")
     protected File inputSpec;
 
     @Parameter(property = "springMcp.generatorConfig")

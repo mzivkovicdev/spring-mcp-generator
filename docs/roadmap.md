@@ -6,10 +6,12 @@
 - canonical model abstraction
 - inspectable Spring Boot generation with handler-to-upstream-client delegation
 - Spring MVC controller scanning foundation mapped to canonical model
+- Maven plugin controller analysis goal for Spring MVC scanning inspectability
 - Maven plugin goals:
   - `generate`
   - `validate`
   - `dry-run`
+  - `analyze-controllers`
 
 ## Next milestones
 
