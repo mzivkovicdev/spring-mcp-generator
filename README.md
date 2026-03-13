@@ -20,6 +20,7 @@ Implemented in this repository:
 - deterministic Spring Boot skeleton generation
 - generated upstream HTTP client/service delegation layer (`RestClient` based)
 - generated MCP tool handlers that delegate to the client layer
+- generated tool registration metadata including exposure/auth/audit/rate-limit fields
 - generated upstream runtime properties (base URL + timeouts)
 - FreeMarker (`.ftl`) template-driven text file generation
 - Maven plugin goals: `generate`, `validate`, `dry-run`, `analyze-controllers`, `generate-from-controllers`
@@ -67,6 +68,20 @@ Spring MVC scanner + generation behavior:
 - plugin controller-driven generation reuses the same canonical-model to codegen pipeline used by OpenAPI flow
 
 OpenAPI remains the primary and fully supported generation path.
+
+Governance/security metadata foundation (shared across OpenAPI and controller inputs):
+- `enabled` tool selection metadata
+- `exposure` metadata (`exposed`, `level`)
+- security metadata (`authenticated`)
+- audit metadata (`enabled`, `maskFields`)
+- rate limit metadata (`requestsPerMinute`)
+- tags/classification metadata (`tags`)
+
+Override behavior is deterministic across both input paths:
+- if any `mcp.tools` overrides are present, only listed operations are considered
+- `enabled: false` disables a listed operation
+- unknown override operation IDs fail validation
+- duplicate resulting tool names fail validation
 
 ## Quick start
 
@@ -167,6 +182,6 @@ Current runtime limitations are intentional:
 - generated runtime delegation currently targets practical v1 patterns:
   - GET with path/query inputs
   - POST with JSON request body inputs
-- MCP policy metadata is generated structurally, not fully enforced yet
+- governance/security metadata is generated structurally, not fully enforced yet
 - concrete MCP runtime adapter wiring is left as an extension point
 - runtime delegation currently fails fast for unsupported patterns (for example non-GET/POST in this iteration)

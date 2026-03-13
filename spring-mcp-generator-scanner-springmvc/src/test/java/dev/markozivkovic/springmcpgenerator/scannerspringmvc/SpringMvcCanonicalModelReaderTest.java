@@ -8,6 +8,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -65,6 +66,81 @@ class SpringMvcCanonicalModelReaderTest {
     }
 
     @Test
+    void appliesGeneratorConfigOverridesForControllerDerivedGeneration() throws Exception {
+        Path sourceRoot = createSourceRootWithSingleSupportedController();
+        Path config = tempDir.resolve("mcp-generator.yaml");
+        Files.writeString(config, """
+                generator:
+                  artifactId: controller-server-custom
+                  basePackage: dev.markozivkovic.generated.controllers
+                mcp:
+                  server:
+                    name: controller-server
+                    version: 1.2.3
+                  tools:
+                    - operationId: OrdersController.list
+                      exposedName: list_orders_custom
+                      description: Custom controller-derived description
+                      tags: [controllers, read]
+                      exposure:
+                        exposed: false
+                        level: internal
+                      security:
+                        authenticated: true
+                      audit:
+                        enabled: true
+                        maskFields: [query.status]
+                      rateLimit:
+                        requestsPerMinute: 15
+                """);
+
+        SpringMvcCanonicalModelReader reader = new SpringMvcCanonicalModelReader(
+                new SpringControllerScanner(),
+                "source",
+                true
+        );
+        GeneratorSpec spec = reader.read(sourceRoot, config, defaults());
+
+        assertEquals("controller-server-custom", spec.projectSpec().artifactId());
+        assertEquals("dev.markozivkovic.generated.controllers", spec.projectSpec().basePackage());
+        assertEquals("controller-server", spec.mcpServerSpec().name());
+        assertEquals("1.2.3", spec.mcpServerSpec().version());
+        assertEquals(1, spec.mcpServerSpec().tools().size());
+
+        assertEquals("list_orders_custom", spec.mcpServerSpec().tools().get(0).toolName());
+        assertEquals("Custom controller-derived description", spec.mcpServerSpec().tools().get(0).description());
+        assertEquals(List.of("controllers", "read"), spec.mcpServerSpec().tools().get(0).tags());
+        assertEquals(false, spec.mcpServerSpec().tools().get(0).exposurePolicy().exposed());
+        assertEquals("internal", spec.mcpServerSpec().tools().get(0).exposurePolicy().level());
+        assertEquals(true, spec.mcpServerSpec().tools().get(0).securityPolicy().authenticated());
+        assertEquals(true, spec.mcpServerSpec().tools().get(0).auditPolicy().enabled());
+        assertEquals(List.of("query.status"), spec.mcpServerSpec().tools().get(0).auditPolicy().maskFields());
+        assertEquals(15, spec.mcpServerSpec().tools().get(0).rateLimitPolicy().requestsPerMinute());
+    }
+
+    @Test
+    void failsWhenControllerOverrideReferencesUnknownOperation() throws Exception {
+        Path sourceRoot = createSourceRootWithSingleSupportedController();
+        Path config = tempDir.resolve("mcp-generator.yaml");
+        Files.writeString(config, """
+                mcp:
+                  tools:
+                    - operationId: does.not.exist
+                      enabled: true
+                """);
+
+        SpringMvcCanonicalModelReader reader = new SpringMvcCanonicalModelReader(
+                new SpringControllerScanner(),
+                "source",
+                true
+        );
+
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+                () -> reader.read(sourceRoot, config, defaults()));
+        assertTrue(ex.getMessage().contains("unknown operationId"));
+    }
+
+    @Test
     void rejectsUnknownScanMode() {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> new SpringMvcCanonicalModelReader(new SpringControllerScanner(), "bad-mode", true));
@@ -80,13 +156,14 @@ class SpringMvcCanonicalModelReaderTest {
                 package demo;
 
                 import org.springframework.web.bind.annotation.GetMapping;
+                import org.springframework.web.bind.annotation.RequestParam;
                 import org.springframework.web.bind.annotation.RestController;
 
                 @RestController
                 public class OrdersController {
 
                     @GetMapping("/orders")
-                    public String list() {
+                    public String list(@RequestParam(name = "status", required = false) String status) {
                         return "ok";
                     }
                 }

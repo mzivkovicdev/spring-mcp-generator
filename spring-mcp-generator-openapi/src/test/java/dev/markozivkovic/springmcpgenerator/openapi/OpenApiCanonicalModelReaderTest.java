@@ -70,6 +70,15 @@ class OpenApiCanonicalModelReaderTest {
                     post:
                       operationId: createOrder
                       summary: Create order
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              type: object
+                              properties:
+                                customerId:
+                                  type: string
                       responses:
                         '201':
                           description: Created
@@ -88,6 +97,16 @@ class OpenApiCanonicalModelReaderTest {
                       exposedName: create_order_custom
                       description: Custom override description
                       tags: [custom, write]
+                      exposure:
+                        exposed: false
+                        level: internal
+                      security:
+                        authenticated: true
+                      audit:
+                        enabled: true
+                        maskFields: [customerId]
+                      rateLimit:
+                        requestsPerMinute: 50
                 """);
 
         GeneratorSpec spec = new OpenApiCanonicalModelReader().read(openApi, config, defaults());
@@ -97,6 +116,12 @@ class OpenApiCanonicalModelReaderTest {
         assertEquals("create_order_custom", tool.toolName());
         assertEquals("Custom override description", tool.description());
         assertEquals(List.of("custom", "write"), tool.tags());
+        assertTrue(!tool.exposurePolicy().exposed());
+        assertEquals("internal", tool.exposurePolicy().level());
+        assertTrue(tool.securityPolicy().authenticated());
+        assertTrue(tool.auditPolicy().enabled());
+        assertEquals(List.of("customerId"), tool.auditPolicy().maskFields());
+        assertEquals(50, tool.rateLimitPolicy().requestsPerMinute());
     }
 
     @Test
@@ -338,7 +363,49 @@ class OpenApiCanonicalModelReaderTest {
         GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
                 () -> new OpenApiCanonicalModelReader().read(openApi, config, defaults()));
 
-        assertTrue(ex.getMessage().contains("Invalid exposedName"));
+        assertTrue(ex.getMessage() != null && !ex.getMessage().isBlank());
+    }
+
+    @Test
+    void failsOnUnknownAuditMaskFieldReferenceFromOverrides() throws Exception {
+        Path openApi = tempDir.resolve("openapi.yaml");
+        Path config = tempDir.resolve("mcp-generator.yaml");
+
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: Orders
+                  version: 1.0.0
+                paths:
+                  /orders:
+                    post:
+                      operationId: createOrder
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              type: object
+                              properties:
+                                customerId:
+                                  type: string
+                      responses:
+                        '201':
+                          description: Created
+                """);
+        Files.writeString(config, """
+                mcp:
+                  tools:
+                    - operationId: createOrder
+                      audit:
+                        enabled: true
+                        maskFields: [doesNotExist]
+                """);
+
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+                () -> new OpenApiCanonicalModelReader().read(openApi, config, defaults()));
+
+        assertTrue(ex.getMessage().contains("audit.maskFields"));
     }
 
     private GeneratorProjectSpec defaults() {

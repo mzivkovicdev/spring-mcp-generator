@@ -92,6 +92,16 @@ class GeneratorExecutionEngineIntegrationTest {
                     - operationId: createOrder
                       enabled: true
                       exposedName: create_order_custom
+                      exposure:
+                        exposed: false
+                        level: internal
+                      security:
+                        authenticated: true
+                      audit:
+                        enabled: true
+                        maskFields: [customerId]
+                      rateLimit:
+                        requestsPerMinute: 30
                     - operationId: getOrder
                       enabled: true
                       exposedName: get_order_custom
@@ -133,6 +143,8 @@ class GeneratorExecutionEngineIntegrationTest {
 
         assertTrue(createHandlerContent.contains("return upstreamApiClient.invoke(\"createOrder\", input);"));
         assertTrue(getHandlerContent.contains("return upstreamApiClient.invoke(\"getOrder\", input);"));
+        assertTrue(createHandlerContent.contains("\"internal\""));
+        assertTrue(createHandlerContent.contains("List.of(\"customerId\")"));
         assertTrue(clientContent.contains("case \"createOrder\" -> createOrder(safeInput);"));
         assertTrue(clientContent.contains("case \"getOrder\" -> getOrder(safeInput);"));
         assertTrue(clientContent.contains("this.restClient.post().uri(uri)"));
@@ -147,6 +159,7 @@ class GeneratorExecutionEngineIntegrationTest {
     @Test
     void runsControllerDrivenGenerationFlowAndBuildsGeneratedProject() throws Exception {
         Path sourceRoot = tempDir.resolve("controller-sources");
+        Path config = tempDir.resolve("controller-overrides.yaml");
         Path packageDir = sourceRoot.resolve("demo");
         Files.createDirectories(packageDir);
 
@@ -193,11 +206,26 @@ class GeneratorExecutionEngineIntegrationTest {
                     String id;
                 }
                 """);
+        Files.writeString(config, """
+                mcp:
+                  tools:
+                    - operationId: OrdersController.createOrder
+                      exposure:
+                        exposed: false
+                        level: internal
+                      security:
+                        authenticated: true
+                      audit:
+                        enabled: true
+                        maskFields: [customerId]
+                    - operationId: OrdersController.getOrder
+                      enabled: true
+                """);
 
         Path output = tempDir.resolve("generated-from-controllers");
         GeneratorExecutionRequest request = new GeneratorExecutionRequest(
                 sourceRoot,
-                null,
+                config,
                 output,
                 new GeneratorProjectSpec(
                         "dev.markozivkovic",
@@ -226,8 +254,12 @@ class GeneratorExecutionEngineIntegrationTest {
 
         String clientContent = Files.readString(output.resolve(
                 "src/main/java/dev/markozivkovic/generated/controllers/client/UpstreamApiClient.java"));
+        String createHandlerContent = Files.readString(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/controllers/tools/OrdersControllerCreateOrderToolHandler.java"));
         assertTrue(clientContent.contains("case \"OrdersController.createOrder\" -> ordersControllerCreateOrder(safeInput);"));
         assertTrue(clientContent.contains("case \"OrdersController.getOrder\" -> ordersControllerGetOrder(safeInput);"));
+        assertTrue(createHandlerContent.contains("\"internal\""));
+        assertTrue(createHandlerContent.contains("List.of(\"customerId\")"));
 
         int buildExitCode = runMavenBuild(output, tempDir.resolve("generated-m2-controllers"));
         assertEquals(0, buildExitCode, "Controller-generated project build failed. See stderr/stdout in test logs.");

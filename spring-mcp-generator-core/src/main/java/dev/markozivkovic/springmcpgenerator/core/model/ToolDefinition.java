@@ -16,6 +16,7 @@ public record ToolDefinition(
         List<String> tags,
         InputSchema inputSchema,
         OutputSchema outputSchema,
+        ExposurePolicy exposurePolicy,
         SecurityPolicy securityPolicy,
         AuditPolicy auditPolicy,
         RateLimitPolicy rateLimitPolicy
@@ -30,6 +31,7 @@ public record ToolDefinition(
         tags = tags == null ? List.of() : List.copyOf(tags);
         inputSchema = Objects.requireNonNull(inputSchema, "inputSchema must not be null");
         outputSchema = Objects.requireNonNull(outputSchema, "outputSchema must not be null");
+        exposurePolicy = Objects.requireNonNullElse(exposurePolicy, ExposurePolicy.defaultPolicy());
         securityPolicy = Objects.requireNonNullElse(securityPolicy, SecurityPolicy.defaultPolicy());
         auditPolicy = Objects.requireNonNullElse(auditPolicy, AuditPolicy.defaultPolicy());
         rateLimitPolicy = Objects.requireNonNullElse(rateLimitPolicy, RateLimitPolicy.defaultPolicy());

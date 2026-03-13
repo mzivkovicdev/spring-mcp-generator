@@ -11,6 +11,7 @@ Spring MCP Generator uses a three-layer design:
 2. Canonical model
    - Core model in `spring-mcp-generator-core`
    - Independent from OpenAPI classes
+   - Shared governance/security metadata (`ExposurePolicy`, `SecurityPolicy`, `AuditPolicy`, `RateLimitPolicy`)
 3. Code generation
    - `SpringBootMcpProjectGenerator` writes deterministic, inspectable files
 
@@ -19,6 +20,7 @@ Spring MCP Generator uses a three-layer design:
 - `spring-mcp-generator-core`
   - canonical model (`GeneratorSpec`, `ToolDefinition`, policies)
   - shared contracts (`CanonicalModelReader`, `ProjectGenerator`)
+  - shared config parsing and override application (`GeneratorConfigParser`, `ToolOverrideApplier`)
 - `spring-mcp-generator-openapi`
   - OpenAPI parsing/validation
   - optional `mcp-generator.yaml` parsing
@@ -58,6 +60,8 @@ and practical outbound request verification using a lightweight mock HTTP server
 5. Response payload is normalized into `Map<String, Object>` for tool output.
 
 Current runtime delegation support targets practical v1 patterns (`GET` and `POST`) and fails fast for unsupported patterns.
+Generated `application.yml` includes a governance marker (`generated.mcp.governance.enforcement-mode=metadata-only`)
+to make metadata-only behavior explicit until enforcement is implemented.
 
 ## Spring MVC Scanner + Generation Path
 
@@ -77,6 +81,7 @@ Current explicit limitations include:
 - no `@Controller`-first view/controller scanning path
 - no service-layer scanning
 - clear failures for unsupported patterns such as ambiguous mappings, multipart `@RequestPart`, and unsupported generic signatures
+- governance/security metadata is generated and validated, but not fully enforced at runtime yet
 
 ## Extension points (intentionally left for later)
 

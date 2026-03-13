@@ -2,6 +2,7 @@ package dev.markozivkovic.springmcpgenerator.codegen;
 
 import dev.markozivkovic.springmcpgenerator.core.api.GenerationFile;
 import dev.markozivkovic.springmcpgenerator.core.model.AuditPolicy;
+import dev.markozivkovic.springmcpgenerator.core.model.ExposurePolicy;
 import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
 import dev.markozivkovic.springmcpgenerator.core.model.GeneratorSpec;
 import dev.markozivkovic.springmcpgenerator.core.model.InputSchema;
@@ -46,16 +47,20 @@ class SpringBootMcpProjectGeneratorTest {
                 "src/main/java/dev/markozivkovic/generated/orders/tools/CreateOrderToolHandler.java");
         Path listHandler = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/tools/ListOrdersToolHandler.java");
+        Path toolRegistration = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/config/ToolRegistration.java");
         Path appConfig = tempDir.resolve("src/main/resources/application.yml");
 
         assertTrue(Files.exists(client));
         assertTrue(Files.exists(createHandler));
         assertTrue(Files.exists(listHandler));
+        assertTrue(Files.exists(toolRegistration));
         assertTrue(Files.exists(appConfig));
 
         String clientContent = Files.readString(client);
         String createHandlerContent = Files.readString(createHandler);
         String listHandlerContent = Files.readString(listHandler);
+        String toolRegistrationContent = Files.readString(toolRegistration);
         String appConfigContent = Files.readString(appConfig);
 
         assertTrue(clientContent.contains("case \"createOrder\" -> createOrder(safeInput);"));
@@ -70,10 +75,19 @@ class SpringBootMcpProjectGeneratorTest {
 
         assertTrue(createHandlerContent.contains("private final UpstreamApiClient upstreamApiClient;"));
         assertTrue(createHandlerContent.contains("return upstreamApiClient.invoke(\"createOrder\", input);"));
+        assertTrue(createHandlerContent.contains("List.of(\"creditCardNumber\")"));
+        assertTrue(createHandlerContent.contains("\"public\""));
         assertTrue(listHandlerContent.contains("return upstreamApiClient.invoke(\"listOrders\", input);"));
+
+        assertTrue(toolRegistrationContent.contains("boolean enabled"));
+        assertTrue(toolRegistrationContent.contains("boolean exposed"));
+        assertTrue(toolRegistrationContent.contains("String exposureLevel"));
+        assertTrue(toolRegistrationContent.contains("List<String> auditMaskFields"));
 
         assertTrue(appConfigContent.contains("generated:"));
         assertTrue(appConfigContent.contains("upstream:"));
+        assertTrue(appConfigContent.contains("governance:"));
+        assertTrue(appConfigContent.contains("enforcement-mode: metadata-only"));
         assertTrue(appConfigContent.contains("base-url: http://localhost:8080"));
         assertTrue(appConfigContent.contains("connect-timeout-ms: 1000"));
         assertTrue(appConfigContent.contains("read-timeout-ms: 3000"));
@@ -96,6 +110,7 @@ class SpringBootMcpProjectGeneratorTest {
                                 new SchemaField("path.orderId", "string", true, "", "path")
                         )),
                         new OutputSchema("application/json", "object", ""),
+                        new ExposurePolicy(true, "public"),
                         new SecurityPolicy(false),
                         new AuditPolicy(false, List.of()),
                         new RateLimitPolicy(null)
@@ -122,6 +137,7 @@ class SpringBootMcpProjectGeneratorTest {
                                 new SchemaField("header.x_request_id", "string", false, "", "header")
                         )),
                         new OutputSchema("application/json", "object", ""),
+                        new ExposurePolicy(true, "public"),
                         new SecurityPolicy(false),
                         new AuditPolicy(false, List.of()),
                         new RateLimitPolicy(null)
@@ -145,6 +161,7 @@ class SpringBootMcpProjectGeneratorTest {
                         new SchemaField("metadata.channel", "string", false, "", "requestBody")
                 )),
                 new OutputSchema("application/json", "object", ""),
+                new ExposurePolicy(true, "public"),
                 new SecurityPolicy(true),
                 new AuditPolicy(true, List.of("creditCardNumber")),
                 new RateLimitPolicy(30)
@@ -163,6 +180,7 @@ class SpringBootMcpProjectGeneratorTest {
                         new SchemaField("query.status", "string", false, "", "query")
                 )),
                 new OutputSchema("application/json", "object", ""),
+                new ExposurePolicy(true, "public"),
                 new SecurityPolicy(false),
                 new AuditPolicy(false, List.of()),
                 new RateLimitPolicy(null)

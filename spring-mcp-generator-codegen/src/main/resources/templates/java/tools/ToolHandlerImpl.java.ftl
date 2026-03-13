@@ -23,9 +23,13 @@ public class ${tool.className} implements ToolHandler {
                 "${tool.description?j_string}",
                 "${tool.httpMethod?j_string}",
                 "${tool.path?j_string}",
+                ${tool.enabled?c},
+                ${tool.exposed?c},
+                "${tool.exposureLevel?j_string}",
                 List.of(<#list tool.tags as tag>"${tag?j_string}"<#if tag_has_next>, </#if></#list>),
                 ${tool.requiresAuthentication?c},
                 ${tool.auditEnabled?c},
+                List.of(<#list tool.auditMaskFields as field>"${field?j_string}"<#if field_has_next>, </#if></#list>),
                 <#if tool.requestsPerMinute??>${tool.requestsPerMinute?c}<#else>null</#if>
         );
     }

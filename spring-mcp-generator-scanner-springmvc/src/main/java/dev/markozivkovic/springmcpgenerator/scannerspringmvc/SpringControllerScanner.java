@@ -192,6 +192,7 @@ public class SpringControllerScanner {
                             outputSchema,
                             null,
                             null,
+                            null,
                             null
                     );
 

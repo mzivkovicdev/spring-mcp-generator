@@ -1,6 +1,9 @@
 package dev.markozivkovic.springmcpgenerator.scannerspringmvc;
 
 import dev.markozivkovic.springmcpgenerator.core.api.CanonicalModelReader;
+import dev.markozivkovic.springmcpgenerator.core.config.GeneratorConfigParser;
+import dev.markozivkovic.springmcpgenerator.core.config.GeneratorOverrides;
+import dev.markozivkovic.springmcpgenerator.core.config.ToolOverrideApplier;
 import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
 import dev.markozivkovic.springmcpgenerator.core.model.GeneratorSpec;
 import dev.markozivkovic.springmcpgenerator.core.model.McpServerSpec;
@@ -12,6 +15,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -25,17 +29,19 @@ public class SpringMvcCanonicalModelReader implements CanonicalModelReader {
     private static final String MODE_AUTO = "auto";
     private static final String MODE_SOURCE = "source";
     private static final String MODE_COMPILED = "compiled";
+    private static final ToolOverrideApplier TOOL_OVERRIDE_APPLIER = new ToolOverrideApplier();
 
     private final SpringControllerScanner scanner;
+    private final GeneratorConfigParser configParser;
     private final String scanMode;
     private final boolean failOnUnsupported;
 
     public SpringMvcCanonicalModelReader() {
-        this(new SpringControllerScanner(), MODE_AUTO, true);
+        this(new SpringControllerScanner(), new GeneratorConfigParser(), MODE_AUTO, true);
     }
 
     public SpringMvcCanonicalModelReader(SpringControllerScanner scanner) {
-        this(scanner, MODE_AUTO, true);
+        this(scanner, new GeneratorConfigParser(), MODE_AUTO, true);
     }
 
     public SpringMvcCanonicalModelReader(
@@ -43,7 +49,17 @@ public class SpringMvcCanonicalModelReader implements CanonicalModelReader {
             String scanMode,
             boolean failOnUnsupported
     ) {
+        this(scanner, new GeneratorConfigParser(), scanMode, failOnUnsupported);
+    }
+
+    public SpringMvcCanonicalModelReader(
+            SpringControllerScanner scanner,
+            GeneratorConfigParser configParser,
+            String scanMode,
+            boolean failOnUnsupported
+    ) {
         this.scanner = Objects.requireNonNull(scanner, "scanner must not be null");
+        this.configParser = Objects.requireNonNull(configParser, "configParser must not be null");
         this.scanMode = normalizeScanMode(scanMode);
         this.failOnUnsupported = failOnUnsupported;
     }
@@ -57,6 +73,8 @@ public class SpringMvcCanonicalModelReader implements CanonicalModelReader {
             throw new GeneratorValidationException("Spring MVC input must be a directory: " + primaryInput);
         }
         Objects.requireNonNull(defaults, "defaults must not be null");
+        GeneratorOverrides overrides = configParser.parse(optionalConfig);
+        GeneratorProjectSpec projectSpec = mergeProjectSpec(defaults, overrides.generator());
 
         SpringControllerScanner.ControllerScanReport report = scan(primaryInput);
         long unsupportedCount = report.operations().stream().filter(operation -> !operation.supported()).count();
@@ -70,14 +88,18 @@ public class SpringMvcCanonicalModelReader implements CanonicalModelReader {
                     + " unsupported operation(s). First issue: " + firstUnsupported);
         }
 
-        List<ToolDefinition> tools = report.supportedTools();
+        validateOverrideReferences(overrides, report);
+        List<ToolDefinition> tools = TOOL_OVERRIDE_APPLIER.apply(report.supportedTools(), overrides);
         if (tools.isEmpty()) {
             throw new GeneratorValidationException("No eligible public request-mapped methods found in @RestController classes.");
         }
 
+        String serverName = pick(overrides.mcp().server().name(), projectSpec.artifactId());
+        String serverVersion = pick(overrides.mcp().server().version(), projectSpec.version());
+
         return new GeneratorSpec(
-                defaults,
-                new McpServerSpec(defaults.artifactId(), defaults.version(), tools)
+                projectSpec,
+                new McpServerSpec(serverName, serverVersion, tools)
         );
     }
 
@@ -107,6 +129,47 @@ public class SpringMvcCanonicalModelReader implements CanonicalModelReader {
                     + "'. Supported values: auto, source, compiled.");
         }
         return mode;
+    }
+
+    private GeneratorProjectSpec mergeProjectSpec(
+            GeneratorProjectSpec defaults,
+            GeneratorOverrides.GeneratorProjectOverrides overrides
+    ) {
+        return new GeneratorProjectSpec(
+                pick(overrides.groupId(), defaults.groupId()),
+                pick(overrides.artifactId(), defaults.artifactId()),
+                pick(overrides.version(), defaults.version()),
+                pick(overrides.basePackage(), defaults.basePackage()),
+                pick(overrides.projectName(), defaults.projectName()),
+                pick(overrides.description(), defaults.description())
+        );
+    }
+
+    private void validateOverrideReferences(
+            GeneratorOverrides overrides,
+            SpringControllerScanner.ControllerScanReport report
+    ) {
+        Set<String> supportedOperationIds = report.supportedTools().stream()
+                .map(ToolDefinition::operationId)
+                .collect(java.util.stream.Collectors.toSet());
+
+        Set<String> unsupportedOperationIds = report.operations().stream()
+                .filter(operation -> !operation.supported())
+                .map(SpringControllerScanner.ControllerMethodAnalysis::operationId)
+                .filter(Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+
+        for (String overrideOperationId : overrides.toolOverridesByOperationId().keySet()) {
+            if (unsupportedOperationIds.contains(overrideOperationId)) {
+                throw new GeneratorValidationException("Override references unsupported controller operationId: "
+                        + overrideOperationId + ". Fix scanner issues or remove that override.");
+            }
+        }
+        TOOL_OVERRIDE_APPLIER.validateOverrideReferences(supportedOperationIds, overrides);
+    }
+
+    private String pick(String first, String fallback) {
+        return (first == null || first.isBlank()) ? fallback : first.trim();
     }
 
     private boolean containsFiles(Path root, String suffix) {

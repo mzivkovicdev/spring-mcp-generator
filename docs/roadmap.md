@@ -8,6 +8,7 @@
 - Spring MVC controller scanning mapped to canonical model
 - Maven plugin controller analysis goal for Spring MVC scanning inspectability
 - Maven plugin controller-driven generation goal (`generate-from-controllers`)
+- shared governance/security metadata foundation across OpenAPI and controller inputs
 - Maven plugin goals:
   - `generate`
   - `validate`

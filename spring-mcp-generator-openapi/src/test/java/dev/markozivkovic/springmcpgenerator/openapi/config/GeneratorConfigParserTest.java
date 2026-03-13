@@ -9,6 +9,7 @@ import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GeneratorConfigParserTest {
@@ -54,5 +55,41 @@ class GeneratorConfigParserTest {
         assertTrue(overrides.mcp().tools().get(0).auditPolicy().enabled());
         assertEquals(30, overrides.mcp().tools().get(0).rateLimitPolicy().requestsPerMinute());
         assertFalse(overrides.mcp().tools().get(0).tags().isEmpty());
+    }
+
+    @Test
+    void parsesExposureMetadataFromToolOverrides() throws Exception {
+        Path config = tempDir.resolve("mcp-generator.yaml");
+        Files.writeString(config, """
+                mcp:
+                  tools:
+                    - operationId: createOrder
+                      exposure:
+                        exposed: false
+                        level: internal
+                """);
+
+        GeneratorOverrides overrides = new GeneratorConfigParser().parse(config);
+
+        assertEquals(1, overrides.mcp().tools().size());
+        assertFalse(overrides.mcp().tools().get(0).exposurePolicy().exposed());
+        assertEquals("internal", overrides.mcp().tools().get(0).exposurePolicy().level());
+    }
+
+    @Test
+    void failsForAuditMaskFieldsWhenAuditDisabled() throws Exception {
+        Path config = tempDir.resolve("mcp-generator.yaml");
+        Files.writeString(config, """
+                mcp:
+                  tools:
+                    - operationId: createOrder
+                      audit:
+                        enabled: false
+                        maskFields: [customerId]
+                """);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> new GeneratorConfigParser().parse(config));
+        assertTrue(ex.getMessage().contains("audit.maskFields"));
     }
 }

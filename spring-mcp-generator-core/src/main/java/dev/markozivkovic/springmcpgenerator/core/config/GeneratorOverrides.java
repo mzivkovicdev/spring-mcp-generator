@@ -1,6 +1,7 @@
 package dev.markozivkovic.springmcpgenerator.core.config;
 
 import dev.markozivkovic.springmcpgenerator.core.model.AuditPolicy;
+import dev.markozivkovic.springmcpgenerator.core.model.ExposurePolicy;
 import dev.markozivkovic.springmcpgenerator.core.model.RateLimitPolicy;
 import dev.markozivkovic.springmcpgenerator.core.model.SecurityPolicy;
 
@@ -73,6 +74,7 @@ public record GeneratorOverrides(GeneratorProjectOverrides generator, McpOverrid
             String exposedName,
             String description,
             List<String> tags,
+            ExposurePolicy exposurePolicy,
             SecurityPolicy securityPolicy,
             AuditPolicy auditPolicy,
             RateLimitPolicy rateLimitPolicy
@@ -82,6 +84,7 @@ public record GeneratorOverrides(GeneratorProjectOverrides generator, McpOverrid
                 throw new IllegalArgumentException("Tool override operationId must not be blank");
             }
             tags = tags == null ? List.of() : List.copyOf(tags);
+            exposurePolicy = exposurePolicy == null ? ExposurePolicy.defaultPolicy() : exposurePolicy;
             securityPolicy = securityPolicy == null ? SecurityPolicy.defaultPolicy() : securityPolicy;
             auditPolicy = auditPolicy == null ? AuditPolicy.defaultPolicy() : auditPolicy;
             rateLimitPolicy = rateLimitPolicy == null ? RateLimitPolicy.defaultPolicy() : rateLimitPolicy;

@@ -1,7 +1,10 @@
 package dev.markozivkovic.springmcpgenerator.openapi;
 
 import dev.markozivkovic.springmcpgenerator.core.api.CanonicalModelReader;
+import dev.markozivkovic.springmcpgenerator.core.config.GeneratorConfigParser;
 import dev.markozivkovic.springmcpgenerator.core.config.GeneratorOverrides;
+import dev.markozivkovic.springmcpgenerator.core.config.ToolOverrideApplier;
+import dev.markozivkovic.springmcpgenerator.core.model.ExposurePolicy;
 import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
 import dev.markozivkovic.springmcpgenerator.core.model.GeneratorSpec;
 import dev.markozivkovic.springmcpgenerator.core.model.InputSchema;
@@ -10,7 +13,6 @@ import dev.markozivkovic.springmcpgenerator.core.model.OutputSchema;
 import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
 import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
 import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
-import dev.markozivkovic.springmcpgenerator.openapi.config.GeneratorConfigParser;
 import io.swagger.parser.OpenAPIParser;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
@@ -27,7 +29,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -47,6 +48,7 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
     private static final Set<String> SUPPORTED_HTTP_METHODS = Set.of("GET", "POST", "PUT", "PATCH", "DELETE");
     private static final Set<String> SUPPORTED_PARAMETER_LOCATIONS = Set.of("path", "query", "header");
     private static final Pattern TOOL_NAME_PATTERN = Pattern.compile("^[a-z][a-z0-9_]*$");
+    private static final ToolOverrideApplier TOOL_OVERRIDE_APPLIER = new ToolOverrideApplier();
 
     private final GeneratorConfigParser configParser;
 
@@ -118,49 +120,30 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
 
     private List<ToolDefinition> mapTools(OpenAPI openApi, GeneratorOverrides overrides) {
         Map<String, OperationRef> operations = collectOperations(openApi);
-        validateOverrideReferences(operations, overrides);
+        TOOL_OVERRIDE_APPLIER.validateOverrideReferences(operations.keySet(), overrides);
 
-        List<ToolDefinition> tools = new ArrayList<>();
-
+        List<ToolDefinition> baseTools = new ArrayList<>();
         for (OperationRef operationRef : operations.values()) {
             Operation operation = operationRef.operation();
             String operationId = operation.getOperationId();
-            Optional<GeneratorOverrides.ToolOverride> override = overrides.findToolOverride(operationId);
-
-            if (!resolveEnabled(overrides, override)) {
-                continue;
-            }
-
-            String toolName = deriveToolName(operationId, override.map(GeneratorOverrides.ToolOverride::exposedName).orElse(null));
-            String defaultDescription = pick(operation.getSummary(), operation.getDescription());
-            String description = override.map(o -> pick(o.description(), defaultDescription)).orElse(defaultDescription);
-            List<String> tags = override.map(o -> o.tags().isEmpty() ? normalizeTags(operation.getTags()) : o.tags())
-                    .orElseGet(() -> normalizeTags(operation.getTags()));
-
-            ToolDefinition tool = new ToolDefinition(
+            ToolDefinition baseTool = new ToolDefinition(
                     operationId,
-                    toolName,
-                    description == null ? "" : description,
+                    deriveToolName(operationId),
+                    safe(pick(operation.getSummary(), operation.getDescription())),
                     operationRef.method(),
                     operationRef.path(),
                     true,
-                    tags,
+                    normalizeTags(operation.getTags()),
                     buildInputSchema(operationRef),
                     buildOutputSchema(operationRef),
-                    override.map(GeneratorOverrides.ToolOverride::securityPolicy).orElse(null),
-                    override.map(GeneratorOverrides.ToolOverride::auditPolicy).orElse(null),
-                    override.map(GeneratorOverrides.ToolOverride::rateLimitPolicy).orElse(null)
+                    ExposurePolicy.defaultPolicy(),
+                    null,
+                    null,
+                    null
             );
-            tools.add(tool);
+            baseTools.add(baseTool);
         }
-
-        if (tools.isEmpty()) {
-            throw new GeneratorValidationException("No operations are eligible for generation after applying overrides.");
-        }
-
-        tools.sort(Comparator.comparing(ToolDefinition::toolName));
-        validateDuplicateToolNames(tools);
-        return tools;
+        return TOOL_OVERRIDE_APPLIER.apply(baseTools, overrides);
     }
 
     private Map<String, OperationRef> collectOperations(OpenAPI openApi) {
@@ -239,34 +222,7 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
                 .toList();
     }
 
-    private void validateOverrideReferences(Map<String, OperationRef> operations, GeneratorOverrides overrides) {
-        for (String overrideOperationId : overrides.toolOverridesByOperationId().keySet()) {
-            if (!operations.containsKey(overrideOperationId)) {
-                throw new GeneratorValidationException("Override references unknown operationId: " + overrideOperationId);
-            }
-        }
-    }
-
-    private boolean resolveEnabled(GeneratorOverrides overrides, Optional<GeneratorOverrides.ToolOverride> override) {
-        if (overrides.hasToolOverrides()) {
-            if (override.isEmpty()) {
-                return false;
-            }
-            return !Boolean.FALSE.equals(override.get().enabled());
-        }
-        return override.map(o -> !Boolean.FALSE.equals(o.enabled())).orElse(true);
-    }
-
-    private String deriveToolName(String operationId, String exposedNameOverride) {
-        if (exposedNameOverride != null && !exposedNameOverride.isBlank()) {
-            String override = exposedNameOverride.trim();
-            if (!TOOL_NAME_PATTERN.matcher(override).matches()) {
-                throw new GeneratorValidationException("Invalid exposedName override '" + override
-                        + "'. Tool names must match pattern: " + TOOL_NAME_PATTERN.pattern());
-            }
-            return override;
-        }
-
+    private String deriveToolName(String operationId) {
         String normalized = operationId.trim()
                 .replaceAll("([a-z0-9])([A-Z])", "$1_$2")
                 .replaceAll("[^A-Za-z0-9]+", "_")
@@ -571,24 +527,6 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
                 .sorted(Map.Entry.comparingByKey())
                 .forEach(entry -> properties.put(entry.getKey(), (Schema<?>) entry.getValue()));
         return properties;
-    }
-
-    private void validateDuplicateToolNames(List<ToolDefinition> tools) {
-        Map<String, Integer> counts = new HashMap<>();
-        for (ToolDefinition tool : tools) {
-            counts.merge(tool.toolName(), 1, Integer::sum);
-        }
-
-        List<String> duplicates = counts.entrySet().stream()
-                .filter(entry -> entry.getValue() > 1)
-                .map(Map.Entry::getKey)
-                .sorted()
-                .toList();
-
-        if (!duplicates.isEmpty()) {
-            throw new GeneratorValidationException("Duplicate tool names after override mapping: "
-                    + String.join(", ", duplicates));
-        }
     }
 
     private List<String> normalizeTags(List<String> tags) {

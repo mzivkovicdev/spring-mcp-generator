@@ -39,6 +39,9 @@ mcp:
       exposedName: create_order
       description: Create a new order
       tags: [orders, write]
+      exposure:
+        exposed: true
+        level: public
       security:
         authenticated: true
       audit:
@@ -50,12 +53,16 @@ mcp:
 
 ## Tool enablement rules (v1)
 
-- No tool overrides present: all valid OpenAPI operations are generated
+- No tool overrides present: all valid operations from the selected input source are generated
 - Tool overrides present: only listed operations are considered
 - For listed operations, `enabled` defaults to `true` when omitted
 - `enabled: false` explicitly disables a listed operation
 - Unknown override `operationId`: validation error
 - Duplicate resulting tool names: validation error
+
+For controller-derived generation, `operationId` uses scanner identity format:
+- `<ControllerSimpleClassName>.<methodName>`
+- example: `OrdersController.createOrder`
 
 ## Tool naming rules (v1)
 
@@ -64,6 +71,21 @@ mcp:
 - Without `exposedName`, tool name is derived from `operationId` using deterministic snake_case normalization
   - example: `createOrder` -> `create_order`
 - Duplicate resulting tool names fail validation
+
+## Governance/Security metadata (v1 foundation)
+
+Supported canonical metadata:
+- `enabled` (tool inclusion decision during generation)
+- `exposure.exposed` and `exposure.level`
+- `security.authenticated`
+- `audit.enabled` and `audit.maskFields`
+- `rateLimit.requestsPerMinute`
+- `tags` (classification metadata)
+
+Current behavior:
+- metadata is generated and exposed in inspectable output structures
+- metadata is not fully runtime-enforced yet (`generated.mcp.governance.enforcement-mode: metadata-only`)
+- enforcement hooks remain extension points for future iterations
 
 ## Input mapping support (v1)
 
@@ -150,6 +172,7 @@ Controller-driven generation path:
 - scans controllers from source (`.java`) or compiled output (`.class`)
 - maps supported operations into canonical model (`ToolDefinition`, schemas, HTTP/path metadata)
 - reuses the same code generation pipeline as OpenAPI-driven generation
+- applies the same `mcp-generator.yaml` override semantics as OpenAPI flow
 
 Currently supported controller patterns for generation:
 - `@RestController` classes with public request-mapped methods
@@ -161,12 +184,25 @@ Currently supported controller patterns for generation:
 - `true`: fail fast when unsupported controller patterns are discovered
 - `false`: continue generation using supported operations only
 
+## Governance metadata validation rules
+
+Validation fails clearly for:
+- override `operationId` that does not exist in selected/supported operations
+- duplicate resulting tool names after override mapping
+- invalid `exposedName` pattern (`^[a-z][a-z0-9_]*$`)
+- `audit.maskFields` when `audit.enabled=false`
+- `audit.maskFields` that reference fields not present in the tool input schema
+- non-positive `rateLimit.requestsPerMinute`
+
 ## Generated upstream runtime configuration
 
 Generated `application.yml` includes:
 
 ```yaml
 generated:
+  mcp:
+    governance:
+      enforcement-mode: metadata-only
   upstream:
     base-url: http://localhost:8080
     connect-timeout-ms: 1000
@@ -188,7 +224,7 @@ Intentional limits for now:
 - non-`GET`/`POST` runtime delegation is not generated in this iteration
 - header/cookie runtime forwarding is not generated in this iteration
 - MCP runtime adapter wiring remains an extension point
-- policy metadata is modeled/generated but not fully enforced
+- governance/security metadata is modeled/generated but not fully enforced
 
 ## Spring MVC scanning + generation (programmatic)
 

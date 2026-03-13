@@ -9,6 +9,9 @@ public record AuditPolicy(boolean enabled, List<String> maskFields) {
 
     public AuditPolicy {
         maskFields = maskFields == null ? List.of() : List.copyOf(maskFields);
+        if (!enabled && !maskFields.isEmpty()) {
+            throw new IllegalArgumentException("audit.maskFields requires audit.enabled=true");
+        }
     }
 
     public static AuditPolicy defaultPolicy() {
