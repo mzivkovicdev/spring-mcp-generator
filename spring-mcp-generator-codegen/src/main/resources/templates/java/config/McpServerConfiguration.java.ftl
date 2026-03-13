@@ -14,6 +14,9 @@ public class McpServerConfiguration {
     @Bean
     public List<ToolRegistration> toolRegistrations(List<ToolHandler> toolHandlers) {
         // Extension point: wire ToolRegistration data into a concrete MCP runtime adapter.
-        return toolHandlers.stream().map(ToolHandler::registration).toList();
+        return toolHandlers.stream()
+                .map(ToolHandler::registration)
+                .filter(registration -> registration.enabled() && registration.exposed())
+                .toList();
     }
 }

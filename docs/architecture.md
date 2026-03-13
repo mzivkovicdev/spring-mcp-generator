@@ -54,14 +54,15 @@ and practical outbound request verification using a lightweight mock HTTP server
 ## Generated runtime flow
 
 1. MCP runtime calls a generated `ToolHandler`.
-2. Handler delegates to generated `UpstreamApiClient` by `operationId`.
-3. `UpstreamApiClient` maps canonical input fields to path/query/body request components.
-4. `RestClient` performs outbound HTTP calls against `generated.upstream.base-url`.
-5. Response payload is normalized into `Map<String, Object>` for tool output.
+2. Handler executes governance hooks in generated `governance/` classes.
+3. Handler delegates to generated `UpstreamApiClient` by `operationId`.
+4. `UpstreamApiClient` maps canonical input fields to path/query/body request components.
+5. `RestClient` performs outbound HTTP calls against `generated.upstream.base-url`.
+6. Response payload is normalized into `Map<String, Object>` for tool output.
 
 Current runtime delegation support targets practical v1 patterns (`GET` and `POST`) and fails fast for unsupported patterns.
-Generated `application.yml` includes a governance marker (`generated.mcp.governance.enforcement-mode=metadata-only`)
-to make metadata-only behavior explicit until enforcement is implemented.
+Generated `application.yml` includes a governance marker (`generated.mcp.governance.enforcement-mode=basic-hooks`)
+to make minimal runtime enforcement behavior explicit.
 
 ## Spring MVC Scanner + Generation Path
 
@@ -81,16 +82,16 @@ Current explicit limitations include:
 - no `@Controller`-first view/controller scanning path
 - no service-layer scanning
 - clear failures for unsupported patterns such as ambiguous mappings, multipart `@RequestPart`, and unsupported generic signatures
-- governance/security metadata is generated and validated, but not fully enforced at runtime yet
+- governance/security runtime behavior is intentionally minimal (default authorizer/audit/rate-limit hooks, no policy engine)
 
 ## Extension points (intentionally left for later)
 
 - additional input readers:
   - service-layer scanner
 - governance/security runtime enforcement:
-  - auth interceptors
-  - audit sinks
-  - rate limiting enforcement
+  - framework-integrated auth strategies
+  - persistent/distributed audit sinks
+  - distributed rate limiting enforcement
 - advanced DX:
   - diff goal
   - merge-safe regeneration strategy

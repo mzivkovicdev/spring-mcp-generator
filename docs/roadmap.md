@@ -9,6 +9,7 @@
 - Maven plugin controller analysis goal for Spring MVC scanning inspectability
 - Maven plugin controller-driven generation goal (`generate-from-controllers`)
 - shared governance/security metadata foundation across OpenAPI and controller inputs
+- minimal governance/security runtime hooks in generated projects (disabled/exposure guard, auth/audit/rate-limit extension points)
 - Maven plugin goals:
   - `generate`
   - `validate`
@@ -26,9 +27,9 @@
    - service-layer scanner module
 
 3. Governance/security evolution
-   - pluggable auth enforcement
-   - audit logging implementation
-   - rate-limit enforcement
+   - framework-integrated auth enforcement
+   - persistent audit sinks
+   - distributed rate-limit enforcement
 
 4. Better generated code ergonomics
    - richer DTO generation

@@ -8,7 +8,7 @@ generated:
       name: ${server.name}
       version: ${server.version}
     governance:
-      enforcement-mode: metadata-only
+      enforcement-mode: basic-hooks
   upstream:
     base-url: http://localhost:8080
     connect-timeout-ms: 1000

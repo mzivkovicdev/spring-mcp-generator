@@ -2,6 +2,7 @@ package ${basePackage}.tools;
 
 import ${basePackage}.client.UpstreamApiClient;
 import ${basePackage}.config.ToolRegistration;
+import ${basePackage}.governance.ToolInvocationGovernance;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -11,9 +12,11 @@ import java.util.Map;
 public class ${tool.className} implements ToolHandler {
 
     private final UpstreamApiClient upstreamApiClient;
+    private final ToolInvocationGovernance governance;
 
-    public ${tool.className}(UpstreamApiClient upstreamApiClient) {
+    public ${tool.className}(UpstreamApiClient upstreamApiClient, ToolInvocationGovernance governance) {
         this.upstreamApiClient = upstreamApiClient;
+        this.governance = governance;
     }
 
     @Override
@@ -36,7 +39,10 @@ public class ${tool.className} implements ToolHandler {
 
     @Override
     public Map<String, Object> handle(Map<String, Object> input) {
-        // Input fields inferred from OpenAPI:
+        ToolRegistration registration = registration();
+        governance.beforeInvocation(registration, input);
+
+        // Input fields inferred from canonical mapping:
 <#if tool.inputFields?size == 0>
         // - no explicit input fields mapped
 <#else>
@@ -44,6 +50,13 @@ public class ${tool.className} implements ToolHandler {
         // - ${field.name} (${field.type}, source=${field.source}, required=${field.required?c})
 </#list>
 </#if>
-        return upstreamApiClient.invoke("${tool.operationId?j_string}", input);
+        try {
+            Map<String, Object> output = upstreamApiClient.invoke("${tool.operationId?j_string}", input);
+            governance.onInvocationSuccess(registration, input, output);
+            return output;
+        } catch (RuntimeException ex) {
+            governance.onInvocationFailure(registration, input, ex);
+            throw ex;
+        }
     }
 }

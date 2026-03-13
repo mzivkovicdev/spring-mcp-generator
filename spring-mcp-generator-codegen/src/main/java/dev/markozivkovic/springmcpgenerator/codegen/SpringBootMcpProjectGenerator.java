@@ -84,6 +84,34 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
                 templateRenderer.render("java/config/UpstreamApiProperties.java.ftl", javaModel(project.basePackage()))
         ));
         files.add(new GenerationFile(
+                "src/main/java/" + basePackagePath + "/governance/ToolInvocationGovernance.java",
+                templateRenderer.render("java/governance/ToolInvocationGovernance.java.ftl", javaModel(project.basePackage()))
+        ));
+        files.add(new GenerationFile(
+                "src/main/java/" + basePackagePath + "/governance/ToolAuthorizer.java",
+                templateRenderer.render("java/governance/ToolAuthorizer.java.ftl", javaModel(project.basePackage()))
+        ));
+        files.add(new GenerationFile(
+                "src/main/java/" + basePackagePath + "/governance/DefaultToolAuthorizer.java",
+                templateRenderer.render("java/governance/DefaultToolAuthorizer.java.ftl", javaModel(project.basePackage()))
+        ));
+        files.add(new GenerationFile(
+                "src/main/java/" + basePackagePath + "/governance/ToolAuditHook.java",
+                templateRenderer.render("java/governance/ToolAuditHook.java.ftl", javaModel(project.basePackage()))
+        ));
+        files.add(new GenerationFile(
+                "src/main/java/" + basePackagePath + "/governance/LoggingToolAuditHook.java",
+                templateRenderer.render("java/governance/LoggingToolAuditHook.java.ftl", javaModel(project.basePackage()))
+        ));
+        files.add(new GenerationFile(
+                "src/main/java/" + basePackagePath + "/governance/ToolRateLimiter.java",
+                templateRenderer.render("java/governance/ToolRateLimiter.java.ftl", javaModel(project.basePackage()))
+        ));
+        files.add(new GenerationFile(
+                "src/main/java/" + basePackagePath + "/governance/InMemoryToolRateLimiter.java",
+                templateRenderer.render("java/governance/InMemoryToolRateLimiter.java.ftl", javaModel(project.basePackage()))
+        ));
+        files.add(new GenerationFile(
                 "src/main/java/" + basePackagePath + "/tools/ToolHandler.java",
                 templateRenderer.render("java/tools/ToolHandler.java.ftl", javaModel(project.basePackage()))
         ));

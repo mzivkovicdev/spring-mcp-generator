@@ -39,6 +39,10 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("client/UpstreamApiClient.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("tools/CreateOrderToolHandler.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("tools/ListOrdersToolHandler.java")));
+        assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/ToolInvocationGovernance.java")));
+        assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/DefaultToolAuthorizer.java")));
+        assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/LoggingToolAuditHook.java")));
+        assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/InMemoryToolRateLimiter.java")));
 
         generator.generate(spec, tempDir);
 
@@ -49,18 +53,38 @@ class SpringBootMcpProjectGeneratorTest {
                 "src/main/java/dev/markozivkovic/generated/orders/tools/ListOrdersToolHandler.java");
         Path toolRegistration = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/config/ToolRegistration.java");
+        Path governance = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/governance/ToolInvocationGovernance.java");
+        Path authorizer = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/governance/DefaultToolAuthorizer.java");
+        Path auditHook = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/governance/LoggingToolAuditHook.java");
+        Path rateLimiter = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/governance/InMemoryToolRateLimiter.java");
+        Path mcpConfig = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/config/McpServerConfiguration.java");
         Path appConfig = tempDir.resolve("src/main/resources/application.yml");
 
         assertTrue(Files.exists(client));
         assertTrue(Files.exists(createHandler));
         assertTrue(Files.exists(listHandler));
         assertTrue(Files.exists(toolRegistration));
+        assertTrue(Files.exists(governance));
+        assertTrue(Files.exists(authorizer));
+        assertTrue(Files.exists(auditHook));
+        assertTrue(Files.exists(rateLimiter));
+        assertTrue(Files.exists(mcpConfig));
         assertTrue(Files.exists(appConfig));
 
         String clientContent = Files.readString(client);
         String createHandlerContent = Files.readString(createHandler);
         String listHandlerContent = Files.readString(listHandler);
         String toolRegistrationContent = Files.readString(toolRegistration);
+        String governanceContent = Files.readString(governance);
+        String authorizerContent = Files.readString(authorizer);
+        String auditHookContent = Files.readString(auditHook);
+        String rateLimiterContent = Files.readString(rateLimiter);
+        String mcpConfigContent = Files.readString(mcpConfig);
         String appConfigContent = Files.readString(appConfig);
 
         assertTrue(clientContent.contains("case \"createOrder\" -> createOrder(safeInput);"));
@@ -74,20 +98,32 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(clientContent.contains("requestFactory.setReadTimeout(properties.getReadTimeoutMs())"));
 
         assertTrue(createHandlerContent.contains("private final UpstreamApiClient upstreamApiClient;"));
-        assertTrue(createHandlerContent.contains("return upstreamApiClient.invoke(\"createOrder\", input);"));
+        assertTrue(createHandlerContent.contains("private final ToolInvocationGovernance governance;"));
+        assertTrue(createHandlerContent.contains("governance.beforeInvocation(registration, input);"));
+        assertTrue(createHandlerContent.contains("governance.onInvocationSuccess(registration, input, output);"));
+        assertTrue(createHandlerContent.contains("governance.onInvocationFailure(registration, input, ex);"));
+        assertTrue(createHandlerContent.contains("Map<String, Object> output = upstreamApiClient.invoke(\"createOrder\", input);"));
         assertTrue(createHandlerContent.contains("List.of(\"creditCardNumber\")"));
         assertTrue(createHandlerContent.contains("\"public\""));
-        assertTrue(listHandlerContent.contains("return upstreamApiClient.invoke(\"listOrders\", input);"));
+        assertTrue(listHandlerContent.contains("Map<String, Object> output = upstreamApiClient.invoke(\"listOrders\", input);"));
+        assertTrue(mcpConfigContent.contains("registration.enabled() && registration.exposed()"));
 
         assertTrue(toolRegistrationContent.contains("boolean enabled"));
         assertTrue(toolRegistrationContent.contains("boolean exposed"));
         assertTrue(toolRegistrationContent.contains("String exposureLevel"));
         assertTrue(toolRegistrationContent.contains("List<String> auditMaskFields"));
+        assertTrue(governanceContent.contains("authorizer.authorize(registration, safeInput);"));
+        assertTrue(governanceContent.contains("rateLimiter.checkRateLimit(registration, safeInput);"));
+        assertTrue(governanceContent.contains("auditHook.onInvocationStart(registration, safeInput);"));
+        assertTrue(governanceContent.contains("is disabled or not exposed"));
+        assertTrue(authorizerContent.contains("requires authentication"));
+        assertTrue(auditHookContent.contains("maskSensitiveInput"));
+        assertTrue(rateLimiterContent.contains("Rate limit exceeded"));
 
         assertTrue(appConfigContent.contains("generated:"));
         assertTrue(appConfigContent.contains("upstream:"));
         assertTrue(appConfigContent.contains("governance:"));
-        assertTrue(appConfigContent.contains("enforcement-mode: metadata-only"));
+        assertTrue(appConfigContent.contains("enforcement-mode: basic-hooks"));
         assertTrue(appConfigContent.contains("base-url: http://localhost:8080"));
         assertTrue(appConfigContent.contains("connect-timeout-ms: 1000"));
         assertTrue(appConfigContent.contains("read-timeout-ms: 3000"));

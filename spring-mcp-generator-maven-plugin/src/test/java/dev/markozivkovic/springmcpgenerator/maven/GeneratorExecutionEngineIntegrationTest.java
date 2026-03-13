@@ -141,8 +141,9 @@ class GeneratorExecutionEngineIntegrationTest {
         String getHandlerContent = Files.readString(getHandler);
         String clientContent = Files.readString(client);
 
-        assertTrue(createHandlerContent.contains("return upstreamApiClient.invoke(\"createOrder\", input);"));
-        assertTrue(getHandlerContent.contains("return upstreamApiClient.invoke(\"getOrder\", input);"));
+        assertTrue(createHandlerContent.contains("Map<String, Object> output = upstreamApiClient.invoke(\"createOrder\", input);"));
+        assertTrue(getHandlerContent.contains("Map<String, Object> output = upstreamApiClient.invoke(\"getOrder\", input);"));
+        assertTrue(createHandlerContent.contains("governance.beforeInvocation(registration, input);"));
         assertTrue(createHandlerContent.contains("\"internal\""));
         assertTrue(createHandlerContent.contains("List.of(\"customerId\")"));
         assertTrue(clientContent.contains("case \"createOrder\" -> createOrder(safeInput);"));
@@ -272,12 +273,16 @@ class GeneratorExecutionEngineIntegrationTest {
         Files.createDirectories(testFile.getParent());
 
         Files.writeString(testFile, """
-                package %s.runtime;
+                package %1$s.runtime;
 
-                import %s.client.UpstreamApiClient;
-                import %s.config.UpstreamApiProperties;
-                import %s.tools.CreateOrderCustomToolHandler;
-                import %s.tools.GetOrderCustomToolHandler;
+                import %1$s.client.UpstreamApiClient;
+                import %1$s.config.UpstreamApiProperties;
+                import %1$s.governance.DefaultToolAuthorizer;
+                import %1$s.governance.InMemoryToolRateLimiter;
+                import %1$s.governance.LoggingToolAuditHook;
+                import %1$s.governance.ToolInvocationGovernance;
+                import %1$s.tools.CreateOrderCustomToolHandler;
+                import %1$s.tools.GetOrderCustomToolHandler;
                 import com.sun.net.httpserver.HttpServer;
                 import org.junit.jupiter.api.AfterEach;
                 import org.junit.jupiter.api.BeforeEach;
@@ -292,6 +297,8 @@ class GeneratorExecutionEngineIntegrationTest {
 
                 import static org.junit.jupiter.api.Assertions.assertEquals;
                 import static org.junit.jupiter.api.Assertions.assertNotNull;
+                import static org.junit.jupiter.api.Assertions.assertNull;
+                import static org.junit.jupiter.api.Assertions.assertThrows;
                 import static org.junit.jupiter.api.Assertions.assertTrue;
 
                 class GeneratedRuntimeFlowTest {
@@ -299,6 +306,7 @@ class GeneratorExecutionEngineIntegrationTest {
                     private final AtomicReference<CapturedRequest> lastRequest = new AtomicReference<>();
                     private HttpServer server;
                     private UpstreamApiClient client;
+                    private ToolInvocationGovernance governance;
 
                     @BeforeEach
                     void setUp() throws Exception {
@@ -325,6 +333,11 @@ class GeneratorExecutionEngineIntegrationTest {
                         properties.setConnectTimeoutMs(1000);
                         properties.setReadTimeoutMs(3000);
                         client = new UpstreamApiClient(RestClient.builder(), properties);
+                        governance = new ToolInvocationGovernance(
+                                new DefaultToolAuthorizer(),
+                                new InMemoryToolRateLimiter(),
+                                new LoggingToolAuditHook()
+                        );
                     }
 
                     @AfterEach
@@ -335,26 +348,22 @@ class GeneratorExecutionEngineIntegrationTest {
                     }
 
                     @Test
-                    void postToolHandlerDelegatesAndSendsJsonBody() {
-                        CreateOrderCustomToolHandler handler = new CreateOrderCustomToolHandler(client);
-                        Map<String, Object> result = handler.handle(Map.of(
-                                "customerId", "cust-1",
-                                "amount", 42
-                        ));
+                    void nonExposedToolHandlerIsBlockedByGovernance() {
+                        CreateOrderCustomToolHandler handler = new CreateOrderCustomToolHandler(client, governance);
 
-                        CapturedRequest request = lastRequest.get();
-                        assertNotNull(request);
-                        assertEquals("POST", request.method());
-                        assertEquals("/orders", request.pathAndQuery());
-                        assertTrue(request.body().contains("customerId"));
-                        assertTrue(request.body().contains("cust-1"));
-                        assertTrue(request.body().contains("amount"));
-                        assertEquals("ok", result.get("status"));
+                        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> handler.handle(Map.of(
+                                "customerId", "cust-1",
+                                "amount", 42,
+                                "auth.subject", "alice"
+                        )));
+
+                        assertTrue(ex.getMessage().contains("disabled or not exposed"));
+                        assertNull(lastRequest.get());
                     }
 
                     @Test
                     void getToolHandlerDelegatesAndBuildsPathAndQuery() {
-                        GetOrderCustomToolHandler handler = new GetOrderCustomToolHandler(client);
+                        GetOrderCustomToolHandler handler = new GetOrderCustomToolHandler(client, governance);
                         Map<String, Object> result = handler.handle(Map.of(
                                 "path.orderId", "ord-9",
                                 "query.includeHistory", true
@@ -371,7 +380,7 @@ class GeneratorExecutionEngineIntegrationTest {
                     private record CapturedRequest(String method, String pathAndQuery, String body) {
                     }
                 }
-                """.formatted(basePackage, basePackage, basePackage, basePackage, basePackage));
+                """.formatted(basePackage));
     }
 
     private int runMavenBuild(Path projectDir, Path localRepoDir) throws Exception {

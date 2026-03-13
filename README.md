@@ -21,6 +21,7 @@ Implemented in this repository:
 - generated upstream HTTP client/service delegation layer (`RestClient` based)
 - generated MCP tool handlers that delegate to the client layer
 - generated tool registration metadata including exposure/auth/audit/rate-limit fields
+- generated governance runtime hooks (authorizer, audit hook, rate limiter, invocation orchestrator)
 - generated upstream runtime properties (base URL + timeouts)
 - FreeMarker (`.ftl`) template-driven text file generation
 - Maven plugin goals: `generate`, `validate`, `dry-run`, `analyze-controllers`, `generate-from-controllers`
@@ -29,7 +30,7 @@ Implemented in this repository:
 
 Not implemented yet:
 - scanning service-layer methods
-- enterprise-grade policy enforcement (extension points only)
+- enterprise-grade policy engine / framework-level security enforcement
 
 ## Module layout
 
@@ -76,6 +77,12 @@ Governance/security metadata foundation (shared across OpenAPI and controller in
 - audit metadata (`enabled`, `maskFields`)
 - rate limit metadata (`requestsPerMinute`)
 - tags/classification metadata (`tags`)
+
+Current runtime effect in generated projects:
+- disabled/non-exposed tools are blocked at invocation time and excluded from registration list
+- auth-required tools are checked by default `ToolAuthorizer` (`auth.subject` placeholder input)
+- audit-enabled tools call `ToolAuditHook` (default logging hook with configured field masking)
+- rate-limited tools call `ToolRateLimiter` (default in-memory per-tool/per-subject limiter)
 
 Override behavior is deterministic across both input paths:
 - if any `mcp.tools` overrides are present, only listed operations are considered
@@ -182,6 +189,6 @@ Current runtime limitations are intentional:
 - generated runtime delegation currently targets practical v1 patterns:
   - GET with path/query inputs
   - POST with JSON request body inputs
-- governance/security metadata is generated structurally, not fully enforced yet
+- generated governance behavior is intentionally minimal and extension-oriented (not a full policy engine)
 - concrete MCP runtime adapter wiring is left as an extension point
 - runtime delegation currently fails fast for unsupported patterns (for example non-GET/POST in this iteration)

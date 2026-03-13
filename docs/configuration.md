@@ -72,7 +72,7 @@ For controller-derived generation, `operationId` uses scanner identity format:
   - example: `createOrder` -> `create_order`
 - Duplicate resulting tool names fail validation
 
-## Governance/Security metadata (v1 foundation)
+## Governance/Security metadata (v1 basic runtime hooks)
 
 Supported canonical metadata:
 - `enabled` (tool inclusion decision during generation)
@@ -84,8 +84,12 @@ Supported canonical metadata:
 
 Current behavior:
 - metadata is generated and exposed in inspectable output structures
-- metadata is not fully runtime-enforced yet (`generated.mcp.governance.enforcement-mode: metadata-only`)
-- enforcement hooks remain extension points for future iterations
+- generated handlers call governance hooks before/after upstream invocation
+- disabled or non-exposed tools are blocked at runtime in governance checks
+- auth-required tools use a default authorizer hook (`auth.subject` input placeholder)
+- audit-enabled tools use a default audit hook with input masking for configured `maskFields`
+- rate-limit metadata is checked by a simple in-memory per-tool/per-subject limiter
+- governance remains intentionally lightweight and extensible (`generated.mcp.governance.enforcement-mode: basic-hooks`)
 
 ## Input mapping support (v1)
 
@@ -202,7 +206,7 @@ Generated `application.yml` includes:
 generated:
   mcp:
     governance:
-      enforcement-mode: metadata-only
+      enforcement-mode: basic-hooks
   upstream:
     base-url: http://localhost:8080
     connect-timeout-ms: 1000
@@ -214,6 +218,11 @@ The generated `UpstreamApiClient` reads these properties via `UpstreamApiPropert
 ## Generated runtime behavior (current)
 
 - Generated tool handlers delegate to generated `UpstreamApiClient`.
+- Generated tool handlers call generated governance hooks in `governance/` before and after invocation.
+- Non-exposed or disabled tools are blocked by default governance checks.
+- Auth-required tools are validated via `ToolAuthorizer` (default implementation checks `auth.subject` input).
+- Audit-enabled tools trigger `ToolAuditHook` callbacks (default implementation logs start/success/failure and masks configured fields).
+- Tools with `rateLimit.requestsPerMinute` use `ToolRateLimiter` checks (default in-memory implementation).
 - Supported outbound mapping patterns in this iteration:
   - `GET` with path/query parameters
   - `POST` with JSON request body
@@ -224,7 +233,9 @@ Intentional limits for now:
 - non-`GET`/`POST` runtime delegation is not generated in this iteration
 - header/cookie runtime forwarding is not generated in this iteration
 - MCP runtime adapter wiring remains an extension point
-- governance/security metadata is modeled/generated but not fully enforced
+- no framework-level security integration (OAuth2/JWT/session) is generated yet
+- no persistent audit sink is generated yet (default audit hook is log-based)
+- rate limiting is local in-memory only (no distributed enforcement)
 
 ## Spring MVC scanning + generation (programmatic)
 
