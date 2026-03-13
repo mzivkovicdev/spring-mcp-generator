@@ -425,6 +425,49 @@ class GeneratorExecutionEngineIntegrationTest {
         assertEquals(0, buildExitCode, "CRUD generated project build failed. See stderr/stdout in test logs.");
     }
 
+    @Test
+    void validatesDryRunsAndGeneratesMultiFileOpenApiWithRelativeRefsInSpacedPath() throws Exception {
+        Path fixtureRoot = tempDir
+                .resolve("Blog Projects")
+                .resolve("Obradjeni projekti")
+                .resolve("user api");
+        Path openApi = writeMultiFileUserApiFixture(fixtureRoot);
+        Path output = tempDir.resolve("generated-multifile-user-server");
+
+        GeneratorExecutionRequest request = new GeneratorExecutionRequest(
+                openApi,
+                null,
+                output,
+                new GeneratorProjectSpec(
+                        "dev.markozivkovic",
+                        "multifile-user-mcp-server",
+                        "0.1.0-SNAPSHOT",
+                        "dev.markozivkovic.generated.multifile",
+                        "Multifile User MCP Server",
+                        "Generated from local multifile OpenAPI"
+                )
+        );
+
+        GeneratorExecutionEngine engine = new GeneratorExecutionEngine();
+        assertEquals(2, engine.validate(request).mcpServerSpec().tools().size());
+
+        List<GenerationFile> dryRunFiles = engine.dryRun(request);
+        assertTrue(dryRunFiles.stream().anyMatch(file -> file.relativePath().equals("pom.xml")));
+        assertTrue(dryRunFiles.stream().anyMatch(file -> file.relativePath().endsWith("tools/CreateUserToolHandler.java")));
+        assertTrue(dryRunFiles.stream().anyMatch(file -> file.relativePath().endsWith("tools/UpdateUserToolHandler.java")));
+
+        engine.generate(request);
+
+        assertTrue(Files.exists(output.resolve("pom.xml")));
+        assertTrue(Files.exists(output.resolve("README.md")));
+        assertTrue(Files.exists(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/multifile/client/UpstreamApiClient.java")));
+        assertTrue(Files.exists(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/multifile/tools/CreateUserToolHandler.java")));
+        assertTrue(Files.exists(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/multifile/tools/UpdateUserToolHandler.java")));
+    }
+
     private void writeGeneratedRuntimeFlowTest(Path generatedProject, String basePackage) throws Exception {
         String packagePath = basePackage.replace('.', '/');
         Path testFile = generatedProject.resolve(
@@ -540,6 +583,91 @@ class GeneratorExecutionEngineIntegrationTest {
                     }
                 }
                 """.formatted(basePackage));
+    }
+
+    private Path writeMultiFileUserApiFixture(Path rootDir) throws Exception {
+        Path schemaDir = rootDir.resolve("components").resolve("schemas");
+        Files.createDirectories(schemaDir);
+
+        Path openApi = rootDir.resolve("user-api.yaml");
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: User API
+                  version: 1.0.0
+                paths:
+                  /users:
+                    post:
+                      operationId: createUser
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              $ref: './components/schemas/userCreatePayload.yaml'
+                      responses:
+                        '201':
+                          description: Created
+                          content:
+                            application/json:
+                              schema:
+                                $ref: './components/schemas/userPayload.yaml'
+                  /users/{id}:
+                    put:
+                      operationId: updateUser
+                      parameters:
+                        - name: id
+                          in: path
+                          required: true
+                          schema:
+                            type: string
+                      requestBody:
+                        required: false
+                        content:
+                          application/json:
+                            schema:
+                              $ref: './components/schemas/userUpdatePayload.yaml'
+                      responses:
+                        '200':
+                          description: Updated
+                          content:
+                            application/json:
+                              schema:
+                                $ref: './components/schemas/userPayload.yaml'
+                """);
+
+        Files.writeString(schemaDir.resolve("userPayload.yaml"), """
+                type: object
+                required: [id, name]
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  email:
+                    type: string
+                """);
+
+        Files.writeString(schemaDir.resolve("userCreatePayload.yaml"), """
+                type: object
+                required: [name]
+                properties:
+                  name:
+                    type: string
+                  email:
+                    type: string
+                """);
+
+        Files.writeString(schemaDir.resolve("userUpdatePayload.yaml"), """
+                type: object
+                properties:
+                  name:
+                    type: string
+                  email:
+                    type: string
+                """);
+
+        return openApi;
     }
 
     private void writeGeneratedCrudRuntimeFlowTest(Path generatedProject, String basePackage) throws Exception {

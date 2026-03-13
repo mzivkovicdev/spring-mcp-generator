@@ -56,6 +56,25 @@ class OpenApiCanonicalModelReaderTest {
     }
 
     @Test
+    void resolvesMultiFileRelativeRefsFromLocalFilesystem() throws Exception {
+        Path openApi = writeMultiFileUserApi(tempDir.resolve("multifile-api"));
+
+        GeneratorSpec spec = new OpenApiCanonicalModelReader().read(openApi, null, defaults());
+        assertMultiFileUserApiMapping(spec);
+    }
+
+    @Test
+    void resolvesMultiFileRelativeRefsWhenRootSpecPathContainsSpaces() throws Exception {
+        Path openApi = writeMultiFileUserApi(tempDir
+                .resolve("Blog Projects")
+                .resolve("Obradjeni projekti")
+                .resolve("user api"));
+
+        GeneratorSpec spec = new OpenApiCanonicalModelReader().read(openApi, null, defaults());
+        assertMultiFileUserApiMapping(spec);
+    }
+
+    @Test
     void appliesOverridePrecedenceAndDefaultsEnabledToTrueWhenListed() throws Exception {
         Path openApi = tempDir.resolve("openapi.yaml");
         Path config = tempDir.resolve("mcp-generator.yaml");
@@ -417,6 +436,116 @@ class OpenApiCanonicalModelReaderTest {
                 "Generated MCP Server",
                 "Generated project"
         );
+    }
+
+    private Path writeMultiFileUserApi(Path rootDir) throws Exception {
+        Path schemaDir = rootDir.resolve("components").resolve("schemas");
+        Files.createDirectories(schemaDir);
+
+        Files.writeString(rootDir.resolve("user-api.yaml"), """
+                openapi: 3.0.3
+                info:
+                  title: User API
+                  version: 1.0.0
+                paths:
+                  /users:
+                    post:
+                      operationId: createUser
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              $ref: './components/schemas/userCreatePayload.yaml'
+                      responses:
+                        '201':
+                          description: Created
+                          content:
+                            application/json:
+                              schema:
+                                $ref: './components/schemas/userPayload.yaml'
+                  /users/{id}:
+                    put:
+                      operationId: updateUser
+                      parameters:
+                        - name: id
+                          in: path
+                          required: true
+                          schema:
+                            type: string
+                      requestBody:
+                        required: false
+                        content:
+                          application/json:
+                            schema:
+                              $ref: './components/schemas/userUpdatePayload.yaml'
+                      responses:
+                        '200':
+                          description: Updated
+                          content:
+                            application/json:
+                              schema:
+                                $ref: './components/schemas/userPayload.yaml'
+                """);
+
+        Files.writeString(schemaDir.resolve("userPayload.yaml"), """
+                type: object
+                required: [id, name]
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  email:
+                    type: string
+                """);
+
+        Files.writeString(schemaDir.resolve("userCreatePayload.yaml"), """
+                type: object
+                required: [name]
+                properties:
+                  name:
+                    type: string
+                  email:
+                    type: string
+                """);
+
+        Files.writeString(schemaDir.resolve("userUpdatePayload.yaml"), """
+                type: object
+                properties:
+                  name:
+                    type: string
+                  email:
+                    type: string
+                """);
+
+        return rootDir.resolve("user-api.yaml");
+    }
+
+    private void assertMultiFileUserApiMapping(GeneratorSpec spec) {
+        assertEquals(2, spec.mcpServerSpec().tools().size());
+        Map<String, ToolDefinition> toolsByOperationId = spec.mcpServerSpec().tools().stream()
+                .collect(Collectors.toMap(ToolDefinition::operationId, Function.identity()));
+
+        ToolDefinition createUser = toolsByOperationId.get("createUser");
+        ToolDefinition updateUser = toolsByOperationId.get("updateUser");
+
+        assertTrue(createUser != null);
+        assertTrue(updateUser != null);
+        assertEquals("POST", createUser.httpMethod());
+        assertEquals("PUT", updateUser.httpMethod());
+
+        Map<String, SchemaField> createFields = createUser.inputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+        assertTrue(createFields.get("name").required());
+        assertTrue(!createFields.get("email").required());
+
+        Map<String, SchemaField> updateFields = updateUser.inputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+        assertEquals("path", updateFields.get("path.id").source());
+        assertTrue(updateFields.get("path.id").required());
+        assertTrue(!updateFields.get("name").required());
+        assertTrue(!updateFields.get("email").required());
     }
 
     private String minimalOpenApi() {

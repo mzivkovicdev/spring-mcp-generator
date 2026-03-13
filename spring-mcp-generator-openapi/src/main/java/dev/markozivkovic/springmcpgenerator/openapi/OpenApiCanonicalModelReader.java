@@ -84,12 +84,25 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
         options.setResolve(true);
         options.setResolveFully(true);
 
-        SwaggerParseResult parseResult = new OpenAPIParser().readLocation(input.toString(), null, options);
+        Path normalizedInput = input.toAbsolutePath().normalize();
+        String parserLocation = normalizedInput.toUri().toString();
+
+        final SwaggerParseResult parseResult;
+        try {
+            parseResult = new OpenAPIParser().readLocation(parserLocation, null, options);
+        } catch (RuntimeException ex) {
+            throw new GeneratorValidationException("Failed to read OpenAPI input: " + input
+                    + ". Ensure the path is valid and external $ref files are reachable relative to this file."
+                    + " Parser location: " + parserLocation, ex);
+        }
+
         OpenAPI openApi = parseResult.getOpenAPI();
         if (openApi == null) {
             String parserMessage = String.join("; ", parseResult.getMessages());
             String suffix = parserMessage.isBlank() ? "" : " Details: " + parserMessage;
-            throw new GeneratorValidationException("Invalid OpenAPI input: " + input + "." + suffix);
+            throw new GeneratorValidationException("Invalid OpenAPI input: " + input
+                    + ". Failed to parse the file or resolve external $ref references."
+                    + " Parser location: " + parserLocation + "." + suffix);
         }
 
         String openApiVersion = openApi.getOpenapi();
