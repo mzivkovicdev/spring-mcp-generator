@@ -5,6 +5,9 @@
 - `springMcp.inputSpec` (required for `generate`, `validate`, `dry-run`): path to OpenAPI 3.x file
 - `springMcp.generatorConfig` (optional): path to `mcp-generator.yaml`
 - `springMcp.outputDirectory` (optional): output directory for generated project
+- `springMcp.controllerScanMode` (`auto` | `compiled` | `source`, default `auto`) for `analyze-controllers` and `generate-from-controllers`
+- `springMcp.controllerScanPath` (optional directory override) for `analyze-controllers` and `generate-from-controllers`
+- `springMcp.failOnUnsupported` (`true`/`false`, default `true`) for `analyze-controllers` and `generate-from-controllers`
 
 Default generation values if not provided in config:
 
@@ -131,6 +134,33 @@ Analysis report includes:
 - per-operation status (`SUPPORTED` / `UNSUPPORTED`)
 - unsupported detail messages
 
+## Controller-driven generation goal
+
+Run generation from Spring MVC controllers:
+
+```bash
+mvn -pl spring-mcp-generator-maven-plugin -am \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:generate-from-controllers \
+  -DspringMcp.controllerScanMode=auto \
+  -DspringMcp.failOnUnsupported=true \
+  -DspringMcp.outputDirectory="$(pwd)/target/generated-from-controllers"
+```
+
+Controller-driven generation path:
+- scans controllers from source (`.java`) or compiled output (`.class`)
+- maps supported operations into canonical model (`ToolDefinition`, schemas, HTTP/path metadata)
+- reuses the same code generation pipeline as OpenAPI-driven generation
+
+Currently supported controller patterns for generation:
+- `@RestController` classes with public request-mapped methods
+- one mapping annotation per method (`@RequestMapping`, `@GetMapping`, `@PostMapping`, `@PutMapping`, `@DeleteMapping`, `@PatchMapping`)
+- input mappings from `@PathVariable`, `@RequestParam`, and `@RequestBody`
+- output schema basics derived from method return type (`ResponseEntity<T>`, `HttpEntity<T>`, plain return types)
+
+`failOnUnsupported` behavior:
+- `true`: fail fast when unsupported controller patterns are discovered
+- `false`: continue generation using supported operations only
+
 ## Generated upstream runtime configuration
 
 Generated `application.yml` includes:
@@ -160,11 +190,11 @@ Intentional limits for now:
 - MCP runtime adapter wiring remains an extension point
 - policy metadata is modeled/generated but not fully enforced
 
-## Spring MVC scanning foundation (programmatic)
+## Spring MVC scanning + generation (programmatic)
 
 OpenAPI remains the primary plugin-driven flow.
 
-For the new Spring MVC scanning foundation, use the scanner module programmatically:
+For Spring MVC scanning and canonical mapping, you can also use the scanner module programmatically:
 
 ```java
 SpringControllerScanner scanner = new SpringControllerScanner();
@@ -192,4 +222,4 @@ Current scanner limitations are explicit and fail fast:
 - ambiguous mappings and duplicate route signatures
 - multipart/file upload request patterns (`@RequestPart`, `MultipartFile`)
 - unsupported generic signatures that cannot be mapped reliably yet
-- full plugin generation path from scanned controllers is intentionally deferred
+- generated runtime delegation currently supports `GET` and `POST` operations only

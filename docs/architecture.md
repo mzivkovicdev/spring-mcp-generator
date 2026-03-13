@@ -32,7 +32,7 @@ Spring MCP Generator uses a three-layer design:
   - FreeMarker-based template rendering (`src/main/resources/templates`)
   - project skeleton rendering/writing via explicit template models
 - `spring-mcp-generator-maven-plugin`
-  - `generate`, `validate`, `dry-run`, `analyze-controllers`
+  - `generate`, `validate`, `dry-run`, `analyze-controllers`, `generate-from-controllers`
   - orchestration and Maven-facing UX
   - integration verification path for generated-project buildability
 
@@ -59,9 +59,9 @@ and practical outbound request verification using a lightweight mock HTTP server
 
 Current runtime delegation support targets practical v1 patterns (`GET` and `POST`) and fails fast for unsupported patterns.
 
-## Spring MVC Scanner Foundation
+## Spring MVC Scanner + Generation Path
 
-The scanner module is intentionally a foundation, not a replacement for OpenAPI-first generation.
+The scanner module now supports controller-driven generation while keeping OpenAPI-first as the primary path.
 
 Current support includes:
 - `@RestController` classes
@@ -69,10 +69,11 @@ Current support includes:
 - path/query parameter extraction (`@PathVariable`, `@RequestParam`)
 - request body extraction (`@RequestBody`) for supported body type shapes
 - canonical mapping into `ToolDefinition`, `InputSchema`, and `OutputSchema`
+- generation via Maven goal `generate-from-controllers`, reusing canonical-model to codegen flow
 
 Current explicit limitations include:
-- no full Maven plugin generation flow from controller scanning yet
-- plugin support is analysis/reporting-focused (inspectability first)
+- OpenAPI remains the main and fully supported generation input
+- generated runtime delegation currently supports `GET` and `POST` operations only
 - no `@Controller`-first view/controller scanning path
 - no service-layer scanning
 - clear failures for unsupported patterns such as ambiguous mappings, multipart `@RequestPart`, and unsupported generic signatures
@@ -80,7 +81,6 @@ Current explicit limitations include:
 ## Extension points (intentionally left for later)
 
 - additional input readers:
-  - Spring `@RestController` scanner
   - service-layer scanner
 - governance/security runtime enforcement:
   - auth interceptors

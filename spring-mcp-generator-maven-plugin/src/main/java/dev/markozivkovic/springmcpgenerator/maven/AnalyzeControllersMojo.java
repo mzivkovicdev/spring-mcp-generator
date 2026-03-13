@@ -10,15 +10,15 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
-import java.util.Locale;
 import java.util.Set;
-import java.util.stream.Stream;
 
 /**
  * Scans Spring MVC controllers and reports canonical mapping analysis.
  */
 @Mojo(name = "analyze-controllers")
 public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
+
+    private final ControllerScanInputResolver scanInputResolver = new ControllerScanInputResolver();
 
     @Parameter(property = "springMcp.controllerScanPath")
     private File controllerScanPath;
@@ -45,7 +45,12 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
     public void execute() throws MojoExecutionException, MojoFailureException {
         try {
             SpringControllerScanner scanner = new SpringControllerScanner();
-            ScanInput input = resolveInput();
+            ControllerScanInputResolver.ScanInput input = scanInputResolver.resolve(
+                    controllerScanPath,
+                    controllerScanMode,
+                    projectBuildOutputDirectory,
+                    projectSourceDirectory
+            );
             SpringControllerScanner.ControllerScanReport report = analyze(scanner, input);
 
             long supportedCount = report.operations().stream().filter(SpringControllerScanner.ControllerMethodAnalysis::supported).count();
@@ -99,17 +104,9 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
         }
     }
 
-    private SpringControllerScanner.ControllerScanReport analyze(SpringControllerScanner scanner, ScanInput input) {
-        return switch (input.mode()) {
-            case "compiled" -> scanner.analyzeCompiledClasses(input.path());
-            case "source" -> scanner.analyzeSourceDirectory(input.path());
-            default -> throw new IllegalArgumentException("Unexpected scan mode: " + input.mode());
-        };
-    }
-
     private void writeReport(
             SpringControllerScanner.ControllerScanReport report,
-            ScanInput input,
+            ControllerScanInputResolver.ScanInput input,
             int controllerCount
     ) throws MojoExecutionException {
         Path outputPath = controllerAnalysisOutputFile.toPath();
@@ -128,74 +125,6 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
             getLog().info("Controller analysis report written to: " + outputPath.toAbsolutePath());
         } catch (Exception e) {
             throw new MojoExecutionException("Failed writing controller analysis report to " + outputPath, e);
-        }
-    }
-
-    private ScanInput resolveInput() throws MojoFailureException {
-        String mode = normalizeMode(controllerScanMode);
-
-        if (controllerScanPath != null) {
-            Path path = controllerScanPath.toPath();
-            if (!Files.exists(path)) {
-                throw new MojoFailureException("controllerScanPath does not exist: " + path);
-            }
-
-            if ("auto".equals(mode)) {
-                return autoDetect(path);
-            }
-            return new ScanInput(mode, path);
-        }
-
-        if ("source".equals(mode)) {
-            return new ScanInput("source", projectSourceDirectory.toPath());
-        }
-        if ("compiled".equals(mode)) {
-            return new ScanInput("compiled", projectBuildOutputDirectory.toPath());
-        }
-
-        Path buildPath = projectBuildOutputDirectory.toPath();
-        if (Files.exists(buildPath) && containsFiles(buildPath, ".class")) {
-            return new ScanInput("compiled", buildPath);
-        }
-
-        Path sourcePath = projectSourceDirectory.toPath();
-        if (Files.exists(sourcePath) && containsFiles(sourcePath, ".java")) {
-            return new ScanInput("source", sourcePath);
-        }
-
-        throw new MojoFailureException("Auto scan mode could not detect usable input. "
-                + "Expected .class files under " + buildPath + " or .java files under " + sourcePath + ".");
-    }
-
-    private ScanInput autoDetect(Path path) throws MojoFailureException {
-        if (!Files.isDirectory(path)) {
-            throw new MojoFailureException("controllerScanPath must be a directory: " + path);
-        }
-        if (containsFiles(path, ".class")) {
-            return new ScanInput("compiled", path);
-        }
-        if (containsFiles(path, ".java")) {
-            return new ScanInput("source", path);
-        }
-        throw new MojoFailureException("controllerScanPath does not contain .class or .java files: " + path);
-    }
-
-    private String normalizeMode(String rawMode) throws MojoFailureException {
-        String mode = rawMode == null ? "auto" : rawMode.trim().toLowerCase(Locale.ROOT);
-        if (!mode.equals("auto") && !mode.equals("compiled") && !mode.equals("source")) {
-            throw new MojoFailureException("Unsupported controllerScanMode '" + rawMode
-                    + "'. Supported values: auto, compiled, source.");
-        }
-        return mode;
-    }
-
-    private boolean containsFiles(Path root, String suffix) {
-        try (Stream<Path> stream = Files.walk(root)) {
-            return stream
-                    .filter(Files::isRegularFile)
-                    .anyMatch(path -> path.getFileName().toString().endsWith(suffix));
-        } catch (Exception e) {
-            return false;
         }
     }
 
@@ -219,6 +148,14 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
         return signature.substring(methodStart + 1, nameEnd);
     }
 
-    private record ScanInput(String mode, Path path) {
+    private SpringControllerScanner.ControllerScanReport analyze(
+            SpringControllerScanner scanner,
+            ControllerScanInputResolver.ScanInput input
+    ) {
+        return switch (input.mode()) {
+            case "compiled" -> scanner.analyzeCompiledClasses(input.path());
+            case "source" -> scanner.analyzeSourceDirectory(input.path());
+            default -> throw new IllegalArgumentException("Unexpected scan mode: " + input.mode());
+        };
     }
 }

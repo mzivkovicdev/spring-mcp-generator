@@ -13,20 +13,20 @@ Most teams already have REST APIs with OpenAPI contracts. This project helps map
 Implemented in this repository:
 - multi-module Maven architecture
 - OpenAPI-first input reader
-- Spring MVC controller scanning foundation module
+- Spring MVC controller scanning module
 - Maven plugin controller analysis goal (`analyze-controllers`)
+- Maven plugin controller-driven generation goal (`generate-from-controllers`)
 - canonical internal model decoupled from OpenAPI classes
 - deterministic Spring Boot skeleton generation
 - generated upstream HTTP client/service delegation layer (`RestClient` based)
 - generated MCP tool handlers that delegate to the client layer
 - generated upstream runtime properties (base URL + timeouts)
 - FreeMarker (`.ftl`) template-driven text file generation
-- Maven plugin goals: `generate`, `validate`, `dry-run`, `analyze-controllers`
+- Maven plugin goals: `generate`, `validate`, `dry-run`, `analyze-controllers`, `generate-from-controllers`
 - end-to-end verification that generated projects can be built with Maven
 - practical generated-runtime verification with outbound HTTP request checks
 
 Not implemented yet:
-- full production generation flow from scanned controllers
 - scanning service-layer methods
 - enterprise-grade policy enforcement (extension points only)
 
@@ -34,7 +34,7 @@ Not implemented yet:
 
 - `spring-mcp-generator-core`: canonical model and shared contracts
 - `spring-mcp-generator-openapi`: OpenAPI/config parsing and mapping
-- `spring-mcp-generator-scanner-springmvc`: Spring MVC controller discovery and canonical mapping foundation
+- `spring-mcp-generator-scanner-springmvc`: Spring MVC controller discovery and canonical mapping
 - `spring-mcp-generator-codegen`: Spring Boot skeleton generation
 - `spring-mcp-generator-maven-plugin`: Maven plugin goals
 - `examples/minimal-order-api`: sample OpenAPI and optional generator config
@@ -56,7 +56,7 @@ Java generation code prepares explicit template models and file paths, while out
   - JSON request body object fields (including nested flattening with dot notation)
 - Unsupported complex schema patterns fail fast with clear errors instead of silent partial generation.
 
-Spring MVC scanner foundation behavior:
+Spring MVC scanner + generation behavior:
 - discovers public request-mapped methods in `@RestController` classes
 - supports common mapping annotations:
   - `@RequestMapping`, `@GetMapping`, `@PostMapping`, `@PutMapping`, `@DeleteMapping`, `@PatchMapping`
@@ -64,6 +64,7 @@ Spring MVC scanner foundation behavior:
 - source inputs (`.java`) and compiled inputs (`.class`) are both supported for scanning
 - unsupported controller patterns fail clearly (for example ambiguous mappings, multipart `@RequestPart`, unsupported generic signatures)
 - plugin controller analysis can export deterministic JSON reports for inspection
+- plugin controller-driven generation reuses the same canonical-model to codegen pipeline used by OpenAPI flow
 
 OpenAPI remains the primary and fully supported generation path.
 
@@ -101,7 +102,7 @@ mvn -pl spring-mcp-generator-maven-plugin -am \
   -DspringMcp.inputSpec="$(pwd)/examples/minimal-order-api/openapi.yaml"
 ```
 
-5. Analyze Spring MVC controllers (foundation workflow):
+5. Analyze Spring MVC controllers:
 
 ```bash
 mvn -pl spring-mcp-generator-maven-plugin -am \
@@ -110,11 +111,21 @@ mvn -pl spring-mcp-generator-maven-plugin -am \
   -DspringMcp.failOnUnsupported=false
 ```
 
-6. Build the generated Spring Boot project:
+6. Generate from Spring MVC controllers:
+
+```bash
+mvn -pl spring-mcp-generator-maven-plugin -am \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:generate-from-controllers \
+  -DspringMcp.controllerScanMode=auto \
+  -DspringMcp.failOnUnsupported=true \
+  -DspringMcp.outputDirectory="$(pwd)/target/generated-from-controllers"
+```
+
+7. Build the generated Spring Boot project:
 
 ```bash
 mvn -q -DskipTests package \
-  -f "$(pwd)/target/generated-mcp-server/pom.xml"
+  -f "$(pwd)/target/generated-from-controllers/pom.xml"
 ```
 
 ## Plugin configuration example

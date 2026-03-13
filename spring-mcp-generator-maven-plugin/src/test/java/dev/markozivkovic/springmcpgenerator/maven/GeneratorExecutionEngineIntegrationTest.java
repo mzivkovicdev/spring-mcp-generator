@@ -1,6 +1,9 @@
 package dev.markozivkovic.springmcpgenerator.maven;
 
+import dev.markozivkovic.springmcpgenerator.codegen.SpringBootMcpProjectGenerator;
 import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
+import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringControllerScanner;
+import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringMvcCanonicalModelReader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -139,6 +142,95 @@ class GeneratorExecutionEngineIntegrationTest {
 
         int buildExitCode = runMavenBuild(output, tempDir.resolve("generated-m2"));
         assertEquals(0, buildExitCode, "Generated project build failed. See stderr/stdout in test logs.");
+    }
+
+    @Test
+    void runsControllerDrivenGenerationFlowAndBuildsGeneratedProject() throws Exception {
+        Path sourceRoot = tempDir.resolve("controller-sources");
+        Path packageDir = sourceRoot.resolve("demo");
+        Files.createDirectories(packageDir);
+
+        Files.writeString(packageDir.resolve("OrdersController.java"), """
+                package demo;
+
+                import org.springframework.http.ResponseEntity;
+                import org.springframework.web.bind.annotation.GetMapping;
+                import org.springframework.web.bind.annotation.PathVariable;
+                import org.springframework.web.bind.annotation.PostMapping;
+                import org.springframework.web.bind.annotation.RequestBody;
+                import org.springframework.web.bind.annotation.RequestMapping;
+                import org.springframework.web.bind.annotation.RequestParam;
+                import org.springframework.web.bind.annotation.RestController;
+
+                @RestController
+                @RequestMapping("/orders")
+                public class OrdersController {
+
+                    @GetMapping("/{orderId}")
+                    public ResponseEntity<OrderResponse> getOrder(
+                            @PathVariable("orderId") String orderId,
+                            @RequestParam(name = "includeHistory", required = false) boolean includeHistory
+                    ) {
+                        return ResponseEntity.ok(new OrderResponse());
+                    }
+
+                    @PostMapping
+                    public ResponseEntity<OrderResponse> createOrder(@RequestBody CreateOrderRequest request) {
+                        return ResponseEntity.ok(new OrderResponse());
+                    }
+                }
+
+                class CreateOrderRequest {
+                    String customerId;
+                    Metadata metadata;
+                }
+
+                class Metadata {
+                    String channel;
+                }
+
+                class OrderResponse {
+                    String id;
+                }
+                """);
+
+        Path output = tempDir.resolve("generated-from-controllers");
+        GeneratorExecutionRequest request = new GeneratorExecutionRequest(
+                sourceRoot,
+                null,
+                output,
+                new GeneratorProjectSpec(
+                        "dev.markozivkovic",
+                        "controller-mcp-server",
+                        "0.1.0-SNAPSHOT",
+                        "dev.markozivkovic.generated.controllers",
+                        "Controller MCP Server",
+                        "Generated from Spring MVC controllers"
+                )
+        );
+
+        GeneratorExecutionEngine engine = new GeneratorExecutionEngine(
+                new SpringMvcCanonicalModelReader(new SpringControllerScanner(), "source", true),
+                new SpringBootMcpProjectGenerator()
+        );
+        engine.generate(request);
+
+        assertTrue(Files.exists(output.resolve("pom.xml")));
+        assertTrue(Files.exists(output.resolve("README.md")));
+        assertTrue(Files.exists(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/controllers/client/UpstreamApiClient.java")));
+        assertTrue(Files.exists(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/controllers/tools/OrdersControllerCreateOrderToolHandler.java")));
+        assertTrue(Files.exists(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/controllers/tools/OrdersControllerGetOrderToolHandler.java")));
+
+        String clientContent = Files.readString(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/controllers/client/UpstreamApiClient.java"));
+        assertTrue(clientContent.contains("case \"OrdersController.createOrder\" -> ordersControllerCreateOrder(safeInput);"));
+        assertTrue(clientContent.contains("case \"OrdersController.getOrder\" -> ordersControllerGetOrder(safeInput);"));
+
+        int buildExitCode = runMavenBuild(output, tempDir.resolve("generated-m2-controllers"));
+        assertEquals(0, buildExitCode, "Controller-generated project build failed. See stderr/stdout in test logs.");
     }
 
     private void writeGeneratedRuntimeFlowTest(Path generatedProject, String basePackage) throws Exception {

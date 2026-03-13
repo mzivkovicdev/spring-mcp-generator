@@ -42,8 +42,8 @@ public abstract class AbstractGeneratorMojo extends AbstractMojo {
         return new GeneratorExecutionEngine();
     }
 
-    protected GeneratorExecutionRequest request() {
-        GeneratorProjectSpec defaults = new GeneratorProjectSpec(
+    protected GeneratorProjectSpec defaults() {
+        return new GeneratorProjectSpec(
                 generatedGroupId,
                 generatedArtifactId,
                 generatedVersion,
@@ -51,12 +51,14 @@ public abstract class AbstractGeneratorMojo extends AbstractMojo {
                 generatedProjectName,
                 generatedDescription
         );
+    }
 
+    protected GeneratorExecutionRequest request() {
         return new GeneratorExecutionRequest(
                 inputSpec == null ? null : inputSpec.toPath(),
                 generatorConfig == null ? null : generatorConfig.toPath(),
                 outputDirectory.toPath(),
-                defaults
+                defaults()
         );
     }
 }
