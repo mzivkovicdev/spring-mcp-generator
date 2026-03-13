@@ -7,7 +7,8 @@ Spring MCP Generator uses a three-layer design:
 1. Input readers
    - Current: `OpenApiCanonicalModelReader`
    - Foundation added: `SpringMvcCanonicalModelReader` with `SpringControllerScanner`
-   - Future: service scanner
+   - Foundation added: `SpringServiceCanonicalModelReader` with `ServiceMethodScanner`
+   - Future: plugin-driven service scanning/generation workflow
 2. Canonical model
    - Core model in `spring-mcp-generator-core`
    - Independent from OpenAPI classes
@@ -29,6 +30,10 @@ Spring MCP Generator uses a three-layer design:
   - Spring MVC `@RestController` discovery (source or compiled inputs)
   - request-mapped method eligibility/validation
   - mapping discovered operations into canonical `ToolDefinition` records
+- `spring-mcp-generator-scanner-service`
+  - Spring `@Service` discovery (source or compiled inputs)
+  - service method eligibility/validation
+  - mapping discovered methods into canonical `ToolDefinition` records
 - `spring-mcp-generator-codegen`
   - deterministic generation plan
   - FreeMarker-based template rendering (`src/main/resources/templates`)
@@ -80,14 +85,32 @@ Current explicit limitations include:
 - OpenAPI remains the main and fully supported generation input
 - generated runtime delegation currently supports `GET` and `POST` operations only
 - no `@Controller`-first view/controller scanning path
-- no service-layer scanning
+- service scanning is a separate foundation module and not part of the controller-generation goal
 - clear failures for unsupported patterns such as ambiguous mappings, multipart `@RequestPart`, and unsupported generic signatures
 - governance/security runtime behavior is intentionally minimal (default authorizer/audit/rate-limit hooks, no policy engine)
+
+## Service Scanner Foundation Path
+
+Service scanning is now available as a programmatic foundation module.
+
+Current support includes:
+- `@Service` class discovery
+- public non-static method discovery
+- canonical mapping into `ToolDefinition`, `InputSchema`, and `OutputSchema`
+- explicit supported/unsupported analysis report structure
+- source (`.java`) and compiled (`.class`) scan modes
+
+Current explicit limitations include:
+- no Maven plugin goal wired for service scanning yet
+- no service-driven generation path wired yet
+- unsupported async/reactive method signatures
+- unsupported ambiguous overloaded method identities (same class + method name)
+- unsupported infrastructure-oriented parameter types
 
 ## Extension points (intentionally left for later)
 
 - additional input readers:
-  - service-layer scanner
+  - service-layer scanner integration in Maven plugin workflows
 - governance/security runtime enforcement:
   - framework-integrated auth strategies
   - persistent/distributed audit sinks

@@ -14,6 +14,7 @@ Implemented in this repository:
 - multi-module Maven architecture
 - OpenAPI-first input reader
 - Spring MVC controller scanning module
+- service-layer scanning foundation module
 - Maven plugin controller analysis goal (`analyze-controllers`)
 - Maven plugin controller-driven generation goal (`generate-from-controllers`)
 - canonical internal model decoupled from OpenAPI classes
@@ -29,7 +30,7 @@ Implemented in this repository:
 - practical generated-runtime verification with outbound HTTP request checks
 
 Not implemented yet:
-- scanning service-layer methods
+- Maven-plugin-driven generation from service scanning
 - enterprise-grade policy engine / framework-level security enforcement
 
 ## Module layout
@@ -37,6 +38,7 @@ Not implemented yet:
 - `spring-mcp-generator-core`: canonical model and shared contracts
 - `spring-mcp-generator-openapi`: OpenAPI/config parsing and mapping
 - `spring-mcp-generator-scanner-springmvc`: Spring MVC controller discovery and canonical mapping
+- `spring-mcp-generator-scanner-service`: Spring service-method discovery and canonical mapping foundation
 - `spring-mcp-generator-codegen`: Spring Boot skeleton generation
 - `spring-mcp-generator-maven-plugin`: Maven plugin goals
 - `examples/minimal-order-api`: sample OpenAPI and optional generator config
@@ -70,7 +72,15 @@ Spring MVC scanner + generation behavior:
 
 OpenAPI remains the primary and fully supported generation path.
 
-Governance/security metadata foundation (shared across OpenAPI and controller inputs):
+Service-layer scanning foundation behavior:
+- discovers classes annotated with `@Service`
+- evaluates public non-static methods as tool candidates
+- maps supported methods into canonical `ToolDefinition` records
+- supports source-directory scanning and compiled-class scanning
+- emits explicit unsupported analysis for ambiguous/unsupported method shapes
+- currently exposed as a programmatic foundation (not yet a plugin generation goal)
+
+Governance/security metadata foundation (shared across OpenAPI/controller flows and service-scanner foundation):
 - `enabled` tool selection metadata
 - `exposure` metadata (`exposed`, `level`)
 - security metadata (`authenticated`)

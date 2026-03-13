@@ -1,0 +1,841 @@
+package dev.markozivkovic.springmcpgenerator.scannerservice;
+
+import dev.markozivkovic.springmcpgenerator.core.model.InputSchema;
+import dev.markozivkovic.springmcpgenerator.core.model.OutputSchema;
+import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
+import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
+import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
+import org.springframework.stereotype.Service;
+
+import javax.tools.Diagnostic;
+import javax.tools.DiagnosticCollector;
+import javax.tools.JavaCompiler;
+import javax.tools.JavaFileObject;
+import javax.tools.StandardJavaFileManager;
+import javax.tools.ToolProvider;
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.GenericArrayType;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.Parameter;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.lang.reflect.TypeVariable;
+import java.lang.reflect.WildcardType;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Future;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+/**
+ * Foundation scanner for discovering Spring {@code @Service} methods and mapping
+ * eligible methods into canonical {@link ToolDefinition} records.
+ */
+public class ServiceMethodScanner {
+
+    private static final Pattern TOOL_NAME_PATTERN = Pattern.compile("^[a-z][a-z0-9_]*$");
+    private static final String VIRTUAL_HTTP_METHOD = "POST";
+
+    public List<ToolDefinition> scanSourceDirectory(Path sourceDirectory) {
+        ServiceScanReport report = analyzeSourceDirectory(sourceDirectory);
+        return failIfUnsupportedOrEmpty(report);
+    }
+
+    public ServiceScanReport analyzeSourceDirectory(Path sourceDirectory) {
+        validateDirectory(sourceDirectory, "Service source directory");
+
+        List<Path> sourceFiles = listFiles(sourceDirectory, ".java");
+        if (sourceFiles.isEmpty()) {
+            throw new GeneratorValidationException("No Java source files found in: " + sourceDirectory);
+        }
+
+        Path tempOutput;
+        try {
+            tempOutput = Files.createTempDirectory("spring-mcp-generator-service-scanner-");
+        } catch (IOException e) {
+            throw new GeneratorValidationException("Failed creating temporary output directory for service source scan.", e);
+        }
+
+        try {
+            compileSourceFiles(sourceFiles, tempOutput);
+            return analyzeCompiledClasses(tempOutput);
+        } finally {
+            deleteRecursively(tempOutput);
+        }
+    }
+
+    public List<ToolDefinition> scanCompiledClasses(Path classesDirectory) {
+        ServiceScanReport report = analyzeCompiledClasses(classesDirectory);
+        return failIfUnsupportedOrEmpty(report);
+    }
+
+    public ServiceScanReport analyzeCompiledClasses(Path classesDirectory) {
+        validateDirectory(classesDirectory, "Service compiled classes directory");
+
+        List<Path> classFiles = listFiles(classesDirectory, ".class").stream()
+                .filter(path -> !path.getFileName().toString().contains("$"))
+                .toList();
+
+        if (classFiles.isEmpty()) {
+            throw new GeneratorValidationException("No .class files found in: " + classesDirectory);
+        }
+
+        List<Class<?>> classes = loadClasses(classesDirectory, classFiles);
+        return analyzeServiceClasses(classes);
+    }
+
+    public List<ToolDefinition> scanServiceClasses(List<Class<?>> candidateClasses) {
+        ServiceScanReport report = analyzeServiceClasses(candidateClasses);
+        return failIfUnsupportedOrEmpty(report);
+    }
+
+    public ServiceScanReport analyzeServiceClasses(List<Class<?>> candidateClasses) {
+        Objects.requireNonNull(candidateClasses, "candidateClasses must not be null");
+
+        List<Class<?>> services = candidateClasses.stream()
+                .filter(Objects::nonNull)
+                .filter(clazz -> clazz.isAnnotationPresent(Service.class))
+                .sorted(Comparator.comparing(Class::getName))
+                .toList();
+
+        if (services.isEmpty()) {
+            throw new GeneratorValidationException("No @Service classes found among provided candidates.");
+        }
+
+        List<OperationCandidate> candidates = new ArrayList<>();
+        List<ServiceMethodAnalysis> methods = new ArrayList<>();
+
+        for (Class<?> serviceClass : services) {
+            List<Method> publicMethods = Arrays.stream(serviceClass.getDeclaredMethods())
+                    .filter(method -> Modifier.isPublic(method.getModifiers()))
+                    .filter(method -> !Modifier.isStatic(method.getModifiers()))
+                    .filter(method -> !method.isBridge())
+                    .filter(method -> !method.isSynthetic())
+                    .sorted(Comparator.comparing(Method::getName)
+                            .thenComparingInt(Method::getParameterCount)
+                            .thenComparing(Method::toGenericString))
+                    .toList();
+
+            for (Method method : publicMethods) {
+                try {
+                    String operationId = serviceClass.getSimpleName() + "." + method.getName();
+                    String toolName = deriveToolName(operationId);
+                    String path = "/services/" + toolName;
+                    List<SchemaField> inputFields = mapInputSchema(method, serviceClass);
+                    OutputSchema outputSchema = mapOutputSchema(method, serviceClass);
+                    String description = "Discovered from service " + serviceClass.getName() + "#" + method.getName();
+
+                    ToolDefinition tool = new ToolDefinition(
+                            operationId,
+                            toolName,
+                            description,
+                            VIRTUAL_HTTP_METHOD,
+                            path,
+                            true,
+                            List.of(serviceClass.getSimpleName(), "service"),
+                            new InputSchema(inputFields),
+                            outputSchema,
+                            null,
+                            null,
+                            null,
+                            null
+                    );
+
+                    candidates.add(new OperationCandidate(
+                            serviceClass,
+                            method,
+                            operationId,
+                            toolName,
+                            VIRTUAL_HTTP_METHOD,
+                            path,
+                            inputFields,
+                            outputSchema,
+                            tool
+                    ));
+                } catch (GeneratorValidationException e) {
+                    methods.add(unsupportedMethod(serviceClass, method, null, null, null, null, e.getMessage()));
+                }
+            }
+        }
+
+        markDuplicateErrors(candidates, OperationCandidate::operationId,
+                "Duplicate operation identity derived from service methods: ");
+        markDuplicateErrors(candidates, OperationCandidate::toolName,
+                "Duplicate derived tool name from service scanning: ");
+
+        List<ToolDefinition> supportedTools = new ArrayList<>();
+        for (OperationCandidate candidate : candidates) {
+            if (candidate.errors().isEmpty()) {
+                supportedTools.add(candidate.tool());
+                methods.add(supportedMethod(candidate));
+            } else {
+                methods.add(unsupportedMethod(
+                        candidate.serviceClass(),
+                        candidate.method(),
+                        candidate.operationId(),
+                        candidate.toolName(),
+                        candidate.httpMethod(),
+                        candidate.path(),
+                        String.join(" | ", candidate.errors())
+                ));
+            }
+        }
+
+        methods.sort(Comparator
+                .comparing(ServiceMethodAnalysis::serviceClass)
+                .thenComparing(ServiceMethodAnalysis::methodSignature));
+        supportedTools.sort(Comparator.comparing(ToolDefinition::toolName));
+
+        return new ServiceScanReport(List.copyOf(methods), List.copyOf(supportedTools));
+    }
+
+    private void compileSourceFiles(List<Path> sourceFiles, Path outputDirectory) {
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        if (compiler == null) {
+            throw new GeneratorValidationException("No system Java compiler available. Source scanning requires a JDK runtime.");
+        }
+
+        DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
+        try (StandardJavaFileManager fileManager = compiler.getStandardFileManager(diagnostics, null, null)) {
+            Iterable<? extends JavaFileObject> compilationUnits = fileManager.getJavaFileObjectsFromPaths(sourceFiles);
+            List<String> options = List.of(
+                    "--release", "17",
+                    "-parameters",
+                    "-classpath", System.getProperty("java.class.path"),
+                    "-d", outputDirectory.toString()
+            );
+
+            JavaCompiler.CompilationTask task = compiler.getTask(
+                    null,
+                    fileManager,
+                    diagnostics,
+                    options,
+                    null,
+                    compilationUnits
+            );
+
+            Boolean success = task.call();
+            if (!Boolean.TRUE.equals(success)) {
+                StringBuilder message = new StringBuilder("Failed to compile service sources for scanning.");
+                for (Diagnostic<? extends JavaFileObject> diagnostic : diagnostics.getDiagnostics()) {
+                    message.append(" [")
+                            .append(diagnostic.getKind())
+                            .append("] line ")
+                            .append(diagnostic.getLineNumber())
+                            .append(": ")
+                            .append(diagnostic.getMessage(Locale.ROOT));
+                }
+                throw new GeneratorValidationException(message.toString());
+            }
+        } catch (IOException e) {
+            throw new GeneratorValidationException("Failed preparing source compilation for service scan.", e);
+        }
+    }
+
+    private List<Class<?>> loadClasses(Path classesDirectory, List<Path> classFiles) {
+        try (URLClassLoader classLoader = new URLClassLoader(
+                new URL[]{classesDirectory.toUri().toURL()},
+                Thread.currentThread().getContextClassLoader())) {
+
+            List<Class<?>> classes = new ArrayList<>();
+            for (Path classFile : classFiles) {
+                String className = toClassName(classesDirectory, classFile);
+                try {
+                    classes.add(Class.forName(className, false, classLoader));
+                } catch (ReflectiveOperationException | LinkageError e) {
+                    throw new GeneratorValidationException("Failed loading compiled service class: " + className, e);
+                }
+            }
+            return classes;
+        } catch (IOException e) {
+            throw new GeneratorValidationException("Failed creating classloader for directory: " + classesDirectory, e);
+        }
+    }
+
+    private List<SchemaField> mapInputSchema(Method method, Class<?> serviceClass) {
+        List<SchemaField> fields = new ArrayList<>();
+        Parameter[] parameters = method.getParameters();
+
+        for (int index = 0; index < parameters.length; index++) {
+            Parameter parameter = parameters[index];
+            Class<?> parameterClass = parameter.getType();
+
+            if (isUnsupportedInfrastructureParameter(parameterClass)) {
+                throw unsupported(serviceClass, method,
+                        "Infrastructure parameter type is unsupported for service tool exposure: "
+                                + parameterClass.getName());
+            }
+
+            String parameterName = resolveParameterName(parameter, index);
+            fields.addAll(mapParameterFields(parameterName, parameter.getParameterizedType(), true, serviceClass, method));
+        }
+
+        fields.sort(Comparator.comparing(SchemaField::name));
+        return List.copyOf(fields);
+    }
+
+    private List<SchemaField> mapParameterFields(
+            String parameterName,
+            Type parameterType,
+            boolean required,
+            Class<?> serviceClass,
+            Method method
+    ) {
+        if (parameterType instanceof TypeVariable<?> || parameterType instanceof WildcardType || parameterType instanceof GenericArrayType) {
+            throw unsupported(serviceClass, method,
+                    "Unsupported generic parameter type for '" + parameterName + "': " + parameterType.getTypeName());
+        }
+
+        if (parameterType instanceof ParameterizedType parameterizedType) {
+            Type raw = parameterizedType.getRawType();
+            if (!(raw instanceof Class<?> rawClass)) {
+                throw unsupported(serviceClass, method,
+                        "Unsupported parameterized parameter type for '" + parameterName + "': " + parameterType.getTypeName());
+            }
+
+            if (isUnsupportedAsyncOrReactiveType(rawClass)) {
+                throw unsupported(serviceClass, method,
+                        "Async/reactive parameter types are unsupported in this iteration: " + parameterType.getTypeName());
+            }
+
+            if (Optional.class.isAssignableFrom(rawClass)) {
+                return mapParameterFields(parameterName, parameterizedType.getActualTypeArguments()[0], false, serviceClass, method);
+            }
+
+            if (List.class.isAssignableFrom(rawClass)) {
+                String itemType = toArrayItemType(parameterizedType.getActualTypeArguments()[0],
+                        context(serviceClass, method, "parameter '" + parameterName + "' list item"), serviceClass, method);
+                return List.of(new SchemaField(parameterName, "array<" + itemType + ">", required, "", "argument"));
+            }
+
+            if (Map.class.isAssignableFrom(rawClass)) {
+                return List.of(new SchemaField(parameterName, "object", required, "", "argument"));
+            }
+
+            throw unsupported(serviceClass, method,
+                    "Unsupported generic parameter type for '" + parameterName + "': " + parameterType.getTypeName());
+        }
+
+        if (parameterType instanceof Class<?> parameterClass) {
+            if (isUnsupportedAsyncOrReactiveType(parameterClass)) {
+                throw unsupported(serviceClass, method,
+                        "Async/reactive parameter types are unsupported in this iteration: " + parameterClass.getName());
+            }
+
+            String primitiveType = tryPrimitiveSchemaType(parameterClass);
+            if (primitiveType != null) {
+                return List.of(new SchemaField(parameterName, primitiveType, required, "", "argument"));
+            }
+
+            if (parameterClass.isArray()) {
+                String itemType = toArrayItemType(parameterClass.getComponentType(),
+                        context(serviceClass, method, "parameter '" + parameterName + "' array item"), serviceClass, method);
+                return List.of(new SchemaField(parameterName, "array<" + itemType + ">", required, "", "argument"));
+            }
+
+            if (Map.class.isAssignableFrom(parameterClass)) {
+                return List.of(new SchemaField(parameterName, "object", required, "", "argument"));
+            }
+
+            if (List.class.isAssignableFrom(parameterClass)) {
+                return List.of(new SchemaField(parameterName, "array<object>", required, "", "argument"));
+            }
+
+            if (parameterClass.getName().startsWith("java.")) {
+                return List.of(new SchemaField(parameterName, "object", required, "", "argument"));
+            }
+
+            List<SchemaField> flattened = new ArrayList<>();
+            flattenObjectType(parameterClass, parameterName, required, flattened, new LinkedHashSet<>(), serviceClass, method);
+            if (flattened.isEmpty()) {
+                throw unsupported(serviceClass, method,
+                        "Parameter type has no discoverable fields for '" + parameterName + "': " + parameterClass.getName());
+            }
+            return List.copyOf(flattened);
+        }
+
+        throw unsupported(serviceClass, method,
+                "Unsupported parameter type shape for '" + parameterName + "': " + parameterType.getTypeName());
+    }
+
+    private void flattenObjectType(
+            Class<?> objectClass,
+            String prefix,
+            boolean required,
+            List<SchemaField> output,
+            Set<Class<?>> visited,
+            Class<?> serviceClass,
+            Method method
+    ) {
+        if (!visited.add(objectClass)) {
+            throw unsupported(serviceClass, method,
+                    "Cyclic parameter object graph detected: " + objectClass.getName());
+        }
+
+        List<Field> declaredFields = Arrays.stream(objectClass.getDeclaredFields())
+                .filter(field -> !Modifier.isStatic(field.getModifiers()))
+                .filter(field -> !field.isSynthetic())
+                .sorted(Comparator.comparing(Field::getName))
+                .toList();
+
+        for (Field field : declaredFields) {
+            String fieldName = prefix.isBlank() ? field.getName() : prefix + "." + field.getName();
+            Type fieldType = field.getGenericType();
+
+            if (fieldType instanceof TypeVariable<?> || fieldType instanceof WildcardType || fieldType instanceof GenericArrayType) {
+                throw unsupported(serviceClass, method,
+                        "Unsupported generic field type at '" + fieldName + "': " + fieldType.getTypeName());
+            }
+
+            if (fieldType instanceof ParameterizedType parameterizedType) {
+                Type raw = parameterizedType.getRawType();
+                if (!(raw instanceof Class<?> rawClass)) {
+                    throw unsupported(serviceClass, method,
+                            "Unsupported parameterized field type at '" + fieldName + "': " + fieldType.getTypeName());
+                }
+
+                if (isUnsupportedAsyncOrReactiveType(rawClass)) {
+                    throw unsupported(serviceClass, method,
+                            "Async/reactive field type is unsupported at '" + fieldName + "': " + fieldType.getTypeName());
+                }
+
+                if (Optional.class.isAssignableFrom(rawClass)) {
+                    output.addAll(mapParameterFields(fieldName, parameterizedType.getActualTypeArguments()[0], false, serviceClass, method));
+                    continue;
+                }
+
+                if (List.class.isAssignableFrom(rawClass)) {
+                    String itemType = toArrayItemType(parameterizedType.getActualTypeArguments()[0],
+                            context(serviceClass, method, "field '" + fieldName + "' list item"), serviceClass, method);
+                    output.add(new SchemaField(fieldName, "array<" + itemType + ">", required, "", "argument"));
+                    continue;
+                }
+
+                if (Map.class.isAssignableFrom(rawClass)) {
+                    output.add(new SchemaField(fieldName, "object", required, "", "argument"));
+                    continue;
+                }
+
+                throw unsupported(serviceClass, method,
+                        "Unsupported generic field type at '" + fieldName + "': " + fieldType.getTypeName());
+            }
+
+            if (fieldType instanceof Class<?> fieldClass) {
+                if (isUnsupportedAsyncOrReactiveType(fieldClass)) {
+                    throw unsupported(serviceClass, method,
+                            "Async/reactive field type is unsupported at '" + fieldName + "': " + fieldClass.getName());
+                }
+
+                String primitiveType = tryPrimitiveSchemaType(fieldClass);
+                if (primitiveType != null) {
+                    output.add(new SchemaField(fieldName, primitiveType, required, "", "argument"));
+                    continue;
+                }
+
+                if (fieldClass.isArray()) {
+                    String itemType = toArrayItemType(fieldClass.getComponentType(),
+                            context(serviceClass, method, "field '" + fieldName + "' array item"), serviceClass, method);
+                    output.add(new SchemaField(fieldName, "array<" + itemType + ">", required, "", "argument"));
+                    continue;
+                }
+
+                if (Map.class.isAssignableFrom(fieldClass)) {
+                    output.add(new SchemaField(fieldName, "object", required, "", "argument"));
+                    continue;
+                }
+
+                if (List.class.isAssignableFrom(fieldClass)) {
+                    output.add(new SchemaField(fieldName, "array<object>", required, "", "argument"));
+                    continue;
+                }
+
+                if (fieldClass.getName().startsWith("java.")) {
+                    output.add(new SchemaField(fieldName, "object", required, "", "argument"));
+                    continue;
+                }
+
+                flattenObjectType(fieldClass, fieldName, required, output, visited, serviceClass, method);
+                continue;
+            }
+
+            throw unsupported(serviceClass, method,
+                    "Unsupported field type at '" + fieldName + "': " + fieldType.getTypeName());
+        }
+
+        visited.remove(objectClass);
+    }
+
+    private OutputSchema mapOutputSchema(Method method, Class<?> serviceClass) {
+        Type returnType = method.getGenericReturnType();
+        String schemaType = toOutputSchemaType(returnType, context(serviceClass, method, "return type"), serviceClass, method);
+
+        if ("none".equals(schemaType)) {
+            return new OutputSchema("", "none", "Derived from " + returnType.getTypeName());
+        }
+
+        return new OutputSchema("application/json", schemaType, "Derived from " + returnType.getTypeName());
+    }
+
+    private String toOutputSchemaType(Type type, String context, Class<?> serviceClass, Method method) {
+        if (type instanceof TypeVariable<?> || type instanceof WildcardType || type instanceof GenericArrayType) {
+            throw unsupported(serviceClass, method, "Unsupported generic type for " + context + ": " + type.getTypeName());
+        }
+
+        if (type instanceof ParameterizedType parameterizedType) {
+            Type raw = parameterizedType.getRawType();
+            if (!(raw instanceof Class<?> rawClass)) {
+                throw unsupported(serviceClass, method, "Unsupported parameterized type for " + context + ": " + type.getTypeName());
+            }
+
+            if (isUnsupportedAsyncOrReactiveType(rawClass)) {
+                throw unsupported(serviceClass, method,
+                        "Async/reactive return types are unsupported in this iteration: " + type.getTypeName());
+            }
+
+            if (Optional.class.isAssignableFrom(rawClass)) {
+                return toOutputSchemaType(parameterizedType.getActualTypeArguments()[0], context + " optional payload", serviceClass, method);
+            }
+
+            if (List.class.isAssignableFrom(rawClass)) {
+                String itemType = toArrayItemType(parameterizedType.getActualTypeArguments()[0], context + " list item", serviceClass, method);
+                return "array<" + itemType + ">";
+            }
+
+            if (Map.class.isAssignableFrom(rawClass)) {
+                return "object";
+            }
+
+            throw unsupported(serviceClass, method, "Unsupported generic type for " + context + ": " + type.getTypeName());
+        }
+
+        if (type instanceof Class<?> clazz) {
+            if (Void.TYPE.equals(clazz) || Void.class.equals(clazz)) {
+                return "none";
+            }
+
+            if (isUnsupportedAsyncOrReactiveType(clazz)) {
+                throw unsupported(serviceClass, method,
+                        "Async/reactive return types are unsupported in this iteration: " + clazz.getName());
+            }
+
+            String primitive = tryPrimitiveSchemaType(clazz);
+            if (primitive != null) {
+                return primitive;
+            }
+
+            if (clazz.isArray()) {
+                String itemType = toArrayItemType(clazz.getComponentType(), context + " array item", serviceClass, method);
+                return "array<" + itemType + ">";
+            }
+
+            if (Map.class.isAssignableFrom(clazz)) {
+                return "object";
+            }
+
+            if (List.class.isAssignableFrom(clazz)) {
+                return "array<object>";
+            }
+
+            return "object";
+        }
+
+        throw unsupported(serviceClass, method, "Unsupported type for " + context + ": " + type.getTypeName());
+    }
+
+    private String toArrayItemType(Type type, String context, Class<?> serviceClass, Method method) {
+        String resolved = toOutputSchemaType(type, context, serviceClass, method);
+        if ("none".equals(resolved)) {
+            throw unsupported(serviceClass, method,
+                    "Void array/list item type is unsupported for " + context + ".");
+        }
+        return switch (resolved) {
+            case "string", "integer", "number", "boolean" -> resolved;
+            default -> "object";
+        };
+    }
+
+    private String tryPrimitiveSchemaType(Class<?> clazz) {
+        if (clazz.isEnum()) {
+            return "string";
+        }
+
+        if (CharSequence.class.isAssignableFrom(clazz)
+                || clazz.equals(java.util.UUID.class)
+                || clazz.equals(java.time.LocalDate.class)
+                || clazz.equals(java.time.LocalDateTime.class)
+                || clazz.equals(java.time.OffsetDateTime.class)
+                || clazz.equals(java.time.Instant.class)) {
+            return "string";
+        }
+
+        if (clazz.equals(boolean.class) || clazz.equals(Boolean.class)) {
+            return "boolean";
+        }
+
+        if (clazz.equals(byte.class) || clazz.equals(short.class)
+                || clazz.equals(int.class) || clazz.equals(long.class)
+                || clazz.equals(Byte.class) || clazz.equals(Short.class)
+                || clazz.equals(Integer.class) || clazz.equals(Long.class)
+                || clazz.equals(java.math.BigInteger.class)) {
+            return "integer";
+        }
+
+        if (clazz.equals(float.class) || clazz.equals(double.class)
+                || clazz.equals(Float.class) || clazz.equals(Double.class)
+                || clazz.equals(java.math.BigDecimal.class)
+                || Number.class.isAssignableFrom(clazz)) {
+            return "number";
+        }
+
+        return null;
+    }
+
+    private boolean isUnsupportedInfrastructureParameter(Class<?> type) {
+        String className = type.getName();
+        return className.startsWith("org.springframework.")
+                || className.startsWith("jakarta.servlet.")
+                || className.startsWith("javax.servlet.")
+                || className.equals("java.security.Principal")
+                || className.equals("java.util.Locale")
+                || className.equals("java.io.InputStream")
+                || className.equals("java.io.OutputStream")
+                || className.equals("java.io.Reader")
+                || className.equals("java.io.Writer");
+    }
+
+    private boolean isUnsupportedAsyncOrReactiveType(Class<?> type) {
+        String className = type.getName();
+        return CompletionStage.class.isAssignableFrom(type)
+                || Future.class.isAssignableFrom(type)
+                || className.startsWith("reactor.core.publisher.")
+                || className.startsWith("io.reactivex.")
+                || className.equals("org.reactivestreams.Publisher");
+    }
+
+    private String resolveParameterName(Parameter parameter, int index) {
+        String reflectedName = parameter.getName();
+        if (reflectedName == null || reflectedName.isBlank()) {
+            return "arg" + index;
+        }
+        return reflectedName.trim();
+    }
+
+    private String deriveToolName(String operationId) {
+        String normalized = operationId.trim()
+                .replaceAll("([a-z0-9])([A-Z])", "$1_$2")
+                .replaceAll("[^A-Za-z0-9]+", "_")
+                .replaceAll("_+", "_")
+                .replaceAll("^_+|_+$", "")
+                .toLowerCase(Locale.ROOT);
+
+        if (normalized.isBlank()) {
+            throw new GeneratorValidationException("OperationId '" + operationId
+                    + "' cannot be converted to a valid tool name.");
+        }
+        if (Character.isDigit(normalized.charAt(0))) {
+            normalized = "tool_" + normalized;
+        }
+        if (!TOOL_NAME_PATTERN.matcher(normalized).matches()) {
+            throw new GeneratorValidationException("Derived tool name '" + normalized + "' from operationId '"
+                    + operationId + "' is invalid.");
+        }
+
+        return normalized;
+    }
+
+    private String toClassName(Path classesDirectory, Path classFile) {
+        String relativePath = classesDirectory.relativize(classFile).toString();
+        return relativePath
+                .replace('/', '.')
+                .replace('\\', '.')
+                .replaceAll("\\.class$", "");
+    }
+
+    private List<Path> listFiles(Path root, String suffix) {
+        try (Stream<Path> stream = Files.walk(root)) {
+            return stream
+                    .filter(Files::isRegularFile)
+                    .filter(path -> path.getFileName().toString().endsWith(suffix))
+                    .sorted()
+                    .toList();
+        } catch (IOException e) {
+            throw new GeneratorValidationException("Failed listing files under directory: " + root, e);
+        }
+    }
+
+    private void validateDirectory(Path path, String label) {
+        if (path == null || !Files.exists(path)) {
+            throw new GeneratorValidationException(label + " does not exist: " + path);
+        }
+        if (!Files.isDirectory(path)) {
+            throw new GeneratorValidationException(label + " must be a directory: " + path);
+        }
+    }
+
+    private GeneratorValidationException unsupported(Class<?> serviceClass, Method method, String message) {
+        return new GeneratorValidationException("Unsupported service method pattern in "
+                + serviceClass.getName() + "#" + method.getName() + ": " + message);
+    }
+
+    private String context(Class<?> serviceClass, Method method, String detail) {
+        return serviceClass.getName() + "#" + method.getName() + " (" + detail + ")";
+    }
+
+    private void deleteRecursively(Path root) {
+        if (root == null || !Files.exists(root)) {
+            return;
+        }
+
+        try (Stream<Path> stream = Files.walk(root)) {
+            stream.sorted(Comparator.reverseOrder()).forEach(path -> {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException ignored) {
+                    // Best-effort temp cleanup.
+                }
+            });
+        } catch (IOException ignored) {
+            // Best-effort temp cleanup.
+        }
+    }
+
+    private List<ToolDefinition> failIfUnsupportedOrEmpty(ServiceScanReport report) {
+        long unsupportedCount = report.methods().stream().filter(method -> !method.supported()).count();
+        if (unsupportedCount > 0) {
+            String firstUnsupported = report.methods().stream()
+                    .filter(method -> !method.supported())
+                    .findFirst()
+                    .map(method -> method.serviceClass() + "#" + method.methodSignature() + ": " + method.detail())
+                    .orElse("Unknown unsupported service pattern.");
+            throw new GeneratorValidationException("Service scanning found " + unsupportedCount
+                    + " unsupported method(s). First issue: " + firstUnsupported);
+        }
+        if (report.supportedTools().isEmpty()) {
+            throw new GeneratorValidationException("No eligible public methods found in @Service classes.");
+        }
+        return report.supportedTools();
+    }
+
+    private <T> void markDuplicateErrors(
+            List<OperationCandidate> candidates,
+            java.util.function.Function<OperationCandidate, T> keyExtractor,
+            String messagePrefix
+    ) {
+        Map<T, List<OperationCandidate>> grouped = new LinkedHashMap<>();
+        for (OperationCandidate candidate : candidates) {
+            grouped.computeIfAbsent(keyExtractor.apply(candidate), ignored -> new ArrayList<>()).add(candidate);
+        }
+
+        for (Map.Entry<T, List<OperationCandidate>> entry : grouped.entrySet()) {
+            if (entry.getValue().size() <= 1) {
+                continue;
+            }
+            String message = messagePrefix + entry.getKey();
+            for (OperationCandidate candidate : entry.getValue()) {
+                candidate.errors().add(message);
+            }
+        }
+    }
+
+    private ServiceMethodAnalysis supportedMethod(OperationCandidate candidate) {
+        return new ServiceMethodAnalysis(
+                candidate.serviceClass().getName(),
+                candidate.method().toGenericString(),
+                candidate.operationId(),
+                candidate.toolName(),
+                candidate.httpMethod(),
+                candidate.path(),
+                true,
+                "SUPPORTED",
+                List.copyOf(candidate.inputFields()),
+                candidate.outputSchema()
+        );
+    }
+
+    private ServiceMethodAnalysis unsupportedMethod(
+            Class<?> serviceClass,
+            Method method,
+            String operationId,
+            String toolName,
+            String httpMethod,
+            String path,
+            String detail
+    ) {
+        return new ServiceMethodAnalysis(
+                serviceClass.getName(),
+                method.toGenericString(),
+                operationId,
+                toolName,
+                httpMethod,
+                path,
+                false,
+                detail,
+                List.of(),
+                null
+        );
+    }
+
+    private record OperationCandidate(
+            Class<?> serviceClass,
+            Method method,
+            String operationId,
+            String toolName,
+            String httpMethod,
+            String path,
+            List<SchemaField> inputFields,
+            OutputSchema outputSchema,
+            ToolDefinition tool,
+            List<String> errors
+    ) {
+        private OperationCandidate(
+                Class<?> serviceClass,
+                Method method,
+                String operationId,
+                String toolName,
+                String httpMethod,
+                String path,
+                List<SchemaField> inputFields,
+                OutputSchema outputSchema,
+                ToolDefinition tool
+        ) {
+            this(serviceClass, method, operationId, toolName, httpMethod, path, inputFields, outputSchema, tool,
+                    new ArrayList<>());
+        }
+    }
+
+    public record ServiceMethodAnalysis(
+            String serviceClass,
+            String methodSignature,
+            String operationId,
+            String toolName,
+            String httpMethod,
+            String path,
+            boolean supported,
+            String detail,
+            List<SchemaField> inputFields,
+            OutputSchema outputSchema
+    ) {
+    }
+
+    public record ServiceScanReport(
+            List<ServiceMethodAnalysis> methods,
+            List<ToolDefinition> supportedTools
+    ) {
+    }
+}

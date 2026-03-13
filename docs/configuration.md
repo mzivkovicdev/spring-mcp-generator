@@ -270,3 +270,40 @@ Current scanner limitations are explicit and fail fast:
 - multipart/file upload request patterns (`@RequestPart`, `MultipartFile`)
 - unsupported generic signatures that cannot be mapped reliably yet
 - generated runtime delegation currently supports `GET` and `POST` operations only
+
+## Service-layer scanning foundation (programmatic)
+
+Service scanning is currently introduced as a programmatic foundation module.
+It is not yet wired as a Maven plugin generation goal.
+
+Programmatic scanner usage:
+
+```java
+ServiceMethodScanner scanner = new ServiceMethodScanner();
+List<ToolDefinition> toolsFromClasses = scanner.scanServiceClasses(List.of(MyService.class));
+List<ToolDefinition> toolsFromSources = scanner.scanSourceDirectory(Path.of("src/main/java"));
+```
+
+Canonical-reader style integration:
+
+```java
+SpringServiceCanonicalModelReader reader = new SpringServiceCanonicalModelReader();
+GeneratorSpec spec = reader.read(
+    Path.of("src/main/java"),
+    null,
+    defaults
+);
+```
+
+Current service scanner support:
+- classes annotated with `@Service`
+- public non-static methods
+- deterministic operation identity (`<ServiceSimpleClassName>.<methodName>`)
+- input parameter mapping into canonical fields (`source=argument`)
+- output schema basics from method return type
+
+Current service scanner limitations are explicit:
+- overloaded methods that collide on `<ClassSimpleName>.<methodName>` are treated as unsupported
+- async/reactive signatures are unsupported (for example `CompletionStage`, `Future`, Reactor/Rx types)
+- infrastructure-oriented parameter types are unsupported
+- no plugin goal integration for service-driven generation yet
