@@ -30,8 +30,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -276,6 +276,12 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
 
             Schema<?> schema = parameter.getSchema();
             if (schema == null) {
+                if (parameter.getContent() != null && !parameter.getContent().isEmpty()) {
+                    throw new GeneratorValidationException("Parameter '" + parameter.getName() + "' in operation "
+                            + operationRef.operation().getOperationId()
+                            + " uses content-based parameter encoding, which is unsupported in v1."
+                            + " Use schema-based parameters for path/query/header.");
+                }
                 throw new GeneratorValidationException("Parameter '" + parameter.getName() + "' in operation "
                         + operationRef.operation().getOperationId() + " must declare a schema.");
             }
@@ -287,12 +293,13 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
                     false
             );
             boolean required = "path".equals(location) || Boolean.TRUE.equals(parameter.getRequired());
+            String description = appendSchemaFormat(safe(parameter.getDescription()), safe(schema.getFormat()));
 
             fields.add(new SchemaField(
                     fieldName,
                     schemaType,
                     required,
-                    safe(parameter.getDescription()),
+                    description,
                     location
             ));
         }
@@ -473,7 +480,28 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
 
         validateUnsupportedSchemaCompositions(schema, context);
 
-        String type = schema.getType();
+        String type = safe(schema.getType()).toLowerCase(Locale.ROOT);
+        if (type.isBlank()) {
+            type = null;
+        }
+
+        if (type == null && schema.getTypes() != null && !schema.getTypes().isEmpty()) {
+            Set<String> resolvedTypes = schema.getTypes().stream()
+                    .filter(Objects::nonNull)
+                    .map(value -> value.trim().toLowerCase(Locale.ROOT))
+                    .filter(value -> !value.isBlank())
+                    .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+            resolvedTypes.remove("null");
+
+            if (resolvedTypes.size() > 1) {
+                throw new GeneratorValidationException("Unsupported union schema types " + resolvedTypes
+                        + " for " + context + " in v1. Use a single primitive/object/array type.");
+            }
+            if (resolvedTypes.size() == 1) {
+                type = resolvedTypes.iterator().next();
+            }
+        }
+
         if (type == null && schema.getProperties() != null && !schema.getProperties().isEmpty()) {
             type = "object";
         }
@@ -512,6 +540,16 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
             case "string", "integer", "number", "boolean" -> type;
             default -> throw new GeneratorValidationException("Unsupported schema type '" + type + "' for " + context + " in v1.");
         };
+    }
+
+    private String appendSchemaFormat(String description, String format) {
+        if (format.isBlank()) {
+            return description;
+        }
+        if (description.isBlank()) {
+            return "format: " + format;
+        }
+        return description + " (format: " + format + ")";
     }
 
     private void validateUnsupportedSchemaCompositions(Schema<?> schema, String context) {

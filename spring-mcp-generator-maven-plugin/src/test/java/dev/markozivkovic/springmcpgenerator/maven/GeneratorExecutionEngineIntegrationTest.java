@@ -468,6 +468,81 @@ class GeneratorExecutionEngineIntegrationTest {
                 "src/main/java/dev/markozivkovic/generated/multifile/tools/UpdateUserToolHandler.java")));
     }
 
+    @Test
+    void validatesDryRunsAndGeneratesInlineIntegerQueryParameters() throws Exception {
+        Path openApi = tempDir.resolve("query-params-openapi-31.yaml");
+        Path output = tempDir.resolve("generated-query-params-server");
+
+        Files.writeString(openApi, """
+                openapi: 3.1.0
+                info:
+                  title: Users API
+                  version: 1.0.0
+                paths:
+                  /orgs/{orgId}/users:
+                    get:
+                      operationId: usersGet
+                      parameters:
+                        - name: orgId
+                          in: path
+                          required: true
+                          schema:
+                            type: string
+                        - name: pageNumber
+                          in: query
+                          required: true
+                          schema:
+                            type: integer
+                            format: int32
+                        - name: pageSize
+                          in: query
+                          required: true
+                          schema:
+                            type: integer
+                            format: int32
+                      responses:
+                        '200':
+                          description: OK
+                          content:
+                            application/json:
+                              schema:
+                                type: object
+                """);
+
+        GeneratorExecutionRequest request = new GeneratorExecutionRequest(
+                openApi,
+                null,
+                output,
+                new GeneratorProjectSpec(
+                        "dev.markozivkovic",
+                        "query-params-mcp-server",
+                        "0.1.0-SNAPSHOT",
+                        "dev.markozivkovic.generated.queryparams",
+                        "Query Params MCP Server",
+                        "Generated from OpenAPI inline query parameters"
+                )
+        );
+
+        GeneratorExecutionEngine engine = new GeneratorExecutionEngine();
+        assertEquals(1, engine.validate(request).mcpServerSpec().tools().size());
+
+        List<GenerationFile> dryRunFiles = engine.dryRun(request);
+        assertTrue(dryRunFiles.stream().anyMatch(file -> file.relativePath().equals("pom.xml")));
+        assertTrue(dryRunFiles.stream().anyMatch(file -> file.relativePath().endsWith("tools/UsersGetToolHandler.java")));
+        assertTrue(dryRunFiles.stream().anyMatch(file -> file.relativePath().endsWith("client/UpstreamApiClient.java")));
+
+        engine.generate(request);
+
+        Path client = output.resolve(
+                "src/main/java/dev/markozivkovic/generated/queryparams/client/UpstreamApiClient.java");
+        assertTrue(Files.exists(client));
+        String clientContent = Files.readString(client);
+        assertTrue(clientContent.contains("case \"usersGet\" -> usersGet(safeInput);"));
+        assertTrue(clientContent.contains("new ParameterBinding(\"path.orgId\", \"orgId\", true)"));
+        assertTrue(clientContent.contains("new ParameterBinding(\"query.pageNumber\", \"pageNumber\", true)"));
+        assertTrue(clientContent.contains("new ParameterBinding(\"query.pageSize\", \"pageSize\", true)"));
+    }
+
     private void writeGeneratedRuntimeFlowTest(Path generatedProject, String basePackage) throws Exception {
         String packagePath = basePackage.replace('.', '/');
         Path testFile = generatedProject.resolve(

@@ -222,6 +222,78 @@ class OpenApiCanonicalModelReaderTest {
     }
 
     @Test
+    void mapsInlineOpenApi31QueryParametersIncludingRequiredIntegers() throws Exception {
+        Path openApi = tempDir.resolve("openapi-31-query.yaml");
+        Files.writeString(openApi, """
+                openapi: 3.1.0
+                info:
+                  title: Users
+                  version: 1.0.0
+                paths:
+                  /tenants/{tenantId}/users:
+                    get:
+                      operationId: usersGet
+                      parameters:
+                        - name: tenantId
+                          in: path
+                          required: true
+                          schema:
+                            type: string
+                        - name: pageNumber
+                          in: query
+                          required: true
+                          schema:
+                            type: integer
+                            format: int32
+                        - name: pageSize
+                          in: query
+                          required: true
+                          schema:
+                            type: integer
+                            format: int32
+                        - name: includeInactive
+                          in: query
+                          required: false
+                          schema:
+                            type: boolean
+                      responses:
+                        '200':
+                          description: OK
+                          content:
+                            application/json:
+                              schema:
+                                type: object
+                """);
+
+        GeneratorSpec spec = new OpenApiCanonicalModelReader().read(openApi, null, defaults());
+
+        assertEquals(1, spec.mcpServerSpec().tools().size());
+        ToolDefinition tool = spec.mcpServerSpec().tools().get(0);
+        assertEquals("usersGet", tool.operationId());
+
+        Map<String, SchemaField> fields = tool.inputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+
+        assertEquals(4, fields.size());
+        assertEquals("string", fields.get("path.tenantId").type());
+        assertTrue(fields.get("path.tenantId").required());
+        assertEquals("path", fields.get("path.tenantId").source());
+
+        assertEquals("integer", fields.get("query.pageNumber").type());
+        assertTrue(fields.get("query.pageNumber").required());
+        assertEquals("query", fields.get("query.pageNumber").source());
+        assertTrue(fields.get("query.pageNumber").description().contains("format: int32"));
+
+        assertEquals("integer", fields.get("query.pageSize").type());
+        assertTrue(fields.get("query.pageSize").required());
+        assertEquals("query", fields.get("query.pageSize").source());
+
+        assertEquals("boolean", fields.get("query.includeInactive").type());
+        assertTrue(!fields.get("query.includeInactive").required());
+        assertEquals("query", fields.get("query.includeInactive").source());
+    }
+
+    @Test
     void marksBodyPropertiesOptionalWhenRequestBodyIsOptional() throws Exception {
         Path openApi = tempDir.resolve("openapi.yaml");
         Files.writeString(openApi, """
