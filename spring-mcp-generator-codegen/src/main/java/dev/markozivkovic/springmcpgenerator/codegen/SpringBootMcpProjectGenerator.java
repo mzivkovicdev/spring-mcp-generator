@@ -1,5 +1,18 @@
 package dev.markozivkovic.springmcpgenerator.codegen;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
 import dev.markozivkovic.springmcpgenerator.codegen.template.FreemarkerTemplateRenderer;
 import dev.markozivkovic.springmcpgenerator.codegen.template.TemplateRenderer;
 import dev.markozivkovic.springmcpgenerator.core.api.GenerationFile;
@@ -9,18 +22,6 @@ import dev.markozivkovic.springmcpgenerator.core.model.GeneratorSpec;
 import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
 import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
 import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
-
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
 
 /**
  * Deterministic Spring Boot code generator for the first MCP server skeleton.
@@ -38,30 +39,42 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
         this(new FreemarkerTemplateRenderer());
     }
 
-    public SpringBootMcpProjectGenerator(TemplateRenderer templateRenderer) {
-        this.templateRenderer = Objects.requireNonNull(templateRenderer, "templateRenderer must not be null");
+    public SpringBootMcpProjectGenerator(final TemplateRenderer templateRenderer) {
+        this.templateRenderer = templateRenderer;
     }
-
+    
+    /**
+     * Plans the generation of the first MCP server skeleton based on the given generator specification.
+     *
+     * The generated project will contain a Spring Boot application class, a Maven POM file, a README file,
+     * and the necessary configuration, governance, and tool handler classes.
+     *
+     * The generated project files are organized in a standard Spring Boot project structure.
+     *
+     * @param spec the generator specification containing the project, server, and tool definitions
+     * @return a list of files to be generated as part of the MCP server project skeleton
+     */
     @Override
-    public List<GenerationFile> plan(GeneratorSpec spec) {
+    public List<GenerationFile> plan(final GeneratorSpec spec) {
         Objects.requireNonNull(spec, "spec must not be null");
 
-        GeneratorProjectSpec project = spec.projectSpec();
-        String basePackagePath = packageToPath(project.basePackage());
-        String applicationClassName = toClassName(project.artifactId()) + "Application";
+        final GeneratorProjectSpec project = spec.projectSpec();
+        final String basePackagePath = packageToPath(project.basePackage());
+        final String applicationClassName = toClassName(project.artifactId()) + "Application";
 
-        List<ToolTemplateModel> tools = spec.mcpServerSpec().tools().stream()
+        final List<ToolTemplateModel> tools = spec.mcpServerSpec().tools().stream()
                 .sorted(Comparator.comparing(ToolDefinition::toolName))
                 .map(this::toToolTemplateModel)
                 .toList();
 
-        Map<String, Object> baseModel = new LinkedHashMap<>();
-        baseModel.put("project", project);
-        baseModel.put("server", spec.mcpServerSpec());
-        baseModel.put("applicationClassName", applicationClassName);
-        baseModel.put("tools", tools);
+        final Map<String, Object> baseModel = Map.of(
+                "project", project,
+                "server", spec.mcpServerSpec(),
+                "applicationClassName", applicationClassName,
+                "tools", tools
+        );
 
-        List<GenerationFile> files = new ArrayList<>();
+        final List<GenerationFile> files = new ArrayList<>();
         files.add(new GenerationFile("pom.xml", templateRenderer.render("project/pom.xml.ftl", baseModel)));
         files.add(new GenerationFile("README.md", templateRenderer.render("project/README.md.ftl", baseModel)));
         files.add(new GenerationFile("src/main/resources/application.yml",
@@ -129,72 +142,114 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
         return files;
     }
 
+    /**
+     * Writes the planned generation files to disk.
+     *
+     * @param spec            the specification of the generation
+     * @param outputDirectory the directory where the files will be written
+     * @throws GeneratorValidationException if any file cannot be written
+     */
     @Override
-    public void generate(GeneratorSpec spec, Path outputDirectory) {
+    public void generate(final GeneratorSpec spec, final Path outputDirectory) {
         Objects.requireNonNull(outputDirectory, "outputDirectory must not be null");
 
-        List<GenerationFile> plannedFiles = plan(spec);
+        final List<GenerationFile> plannedFiles = plan(spec);
 
-        for (GenerationFile file : plannedFiles) {
-            Path targetPath = outputDirectory.resolve(file.relativePath()).normalize();
+        plannedFiles.forEach(file -> {
+            final Path targetPath = outputDirectory.resolve(file.relativePath()).normalize();
             try {
-                Path parent = targetPath.getParent();
+                final Path parent = targetPath.getParent();
                 if (parent != null) {
                     Files.createDirectories(parent);
                 }
                 Files.writeString(targetPath, file.content());
-            } catch (IOException e) {
+            } catch (final IOException e) {
                 throw new GeneratorValidationException("Failed writing generated file: " + targetPath, e);
             }
-        }
+        });
     }
 
-    private Map<String, Object> javaModel(String basePackage) {
-        Map<String, Object> model = new LinkedHashMap<>();
+    /**
+     * A minimal Java model containing the base package path.
+     *
+     * @param basePackage the base package path
+     * @return a minimal Java model containing the base package path
+     */
+    private Map<String, Object> javaModel(final String basePackage) {
+        final Map<String, Object> model = new LinkedHashMap<>();
         model.put("basePackage", basePackage);
         return model;
     }
 
-    private Map<String, Object> javaModel(String basePackage, String applicationClassName) {
-        Map<String, Object> model = javaModel(basePackage);
+    /**
+     * Returns a minimal Java model containing the base package path and the application class name.
+     *
+     * @param basePackage the base package path
+     * @param applicationClassName the application class name
+     * @return a minimal Java model containing the base package path and the application class name
+     */
+    private Map<String, Object> javaModel(final String basePackage, final String applicationClassName) {
+        final Map<String, Object> model = javaModel(basePackage);
         model.put("applicationClassName", applicationClassName);
         return model;
     }
 
-    private Map<String, Object> toolModel(String basePackage, ToolTemplateModel tool) {
-        Map<String, Object> model = javaModel(basePackage);
+    /**
+     * Returns a minimal Java model containing the base package path and the tool template model.
+     *
+     * @param basePackage the base package path
+     * @param tool        the tool template model
+     * @return a minimal Java model containing the base package path and the tool template model
+     */
+    private Map<String, Object> toolModel(final String basePackage, final ToolTemplateModel tool) {
+        final Map<String, Object> model = javaModel(basePackage);
         model.put("tool", tool);
         return model;
     }
 
-    private Map<String, Object> clientModel(String basePackage, List<ToolTemplateModel> tools) {
-        Map<String, Object> model = javaModel(basePackage);
+    /**
+     * Returns a minimal Java model containing the base package path and the list of tool template models.
+     * This model is used to generate the UpstreamApiClient.java file.
+     *
+     * @param basePackage the base package path
+     * @param tools the list of tool template models
+     * @return a minimal Java model containing the base package path and the list of tool template models
+     */
+    private Map<String, Object> clientModel(final String basePackage, final List<ToolTemplateModel> tools) {
+        final Map<String, Object> model = javaModel(basePackage);
         model.put("tools", tools);
         return model;
     }
 
-    private ToolTemplateModel toToolTemplateModel(ToolDefinition tool) {
-        String method = tool.httpMethod().toUpperCase(Locale.ROOT);
+    /**
+     * Transforms a ToolDefinition into a ToolTemplateModel for code generation purposes.
+     *
+     * @param tool the tool definition
+     * @return a tool template model containing the transformed tool data
+     */
+    private ToolTemplateModel toToolTemplateModel(final ToolDefinition tool) {
+        
+        final String method = tool.httpMethod().toUpperCase(Locale.ROOT);
         if (!SUPPORTED_RUNTIME_HTTP_METHODS.contains(method)) {
             throw new GeneratorValidationException("Operation " + tool.operationId()
                     + " uses unsupported HTTP method for generated runtime delegation: " + method
                     + ". Supported in this iteration: GET, POST.");
         }
 
-        String description = tool.description().isBlank() ? "Generated from operationId " + tool.operationId() : tool.description();
-        String className = toClassName(tool.toolName()) + "ToolHandler";
-        String clientMethodName = toMethodName(tool.operationId());
+        final String description = tool.description().isBlank() ? "Generated from operationId " + tool.operationId() : tool.description();
+        final String className = toClassName(tool.toolName()) + "ToolHandler";
+        final String clientMethodName = toMethodName(tool.operationId());
 
-        List<InputFieldTemplateModel> inputFields = tool.inputSchema().fields().stream()
+        final List<InputFieldTemplateModel> inputFields = tool.inputSchema().fields().stream()
                 .map(this::toInputFieldTemplateModel)
                 .toList();
 
-        List<ClientParameterTemplateModel> pathFields = new ArrayList<>();
-        List<ClientParameterTemplateModel> queryFields = new ArrayList<>();
-        List<ClientBodyFieldTemplateModel> bodyFields = new ArrayList<>();
+        final List<ClientParameterTemplateModel> pathFields = new ArrayList<>();
+        final List<ClientParameterTemplateModel> queryFields = new ArrayList<>();
+        final List<ClientBodyFieldTemplateModel> bodyFields = new ArrayList<>();
 
-        for (SchemaField field : tool.inputSchema().fields()) {
-            String source = field.source();
+        tool.inputSchema().fields().forEach(field -> {
+            final String source = field.source();
             if (!SUPPORTED_RUNTIME_INPUT_SOURCES.contains(source)) {
                 throw new GeneratorValidationException("Operation " + tool.operationId()
                         + " uses unsupported input source for generated runtime delegation: " + source
@@ -216,66 +271,76 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
                 default -> throw new GeneratorValidationException("Unexpected input source '" + source
                         + "' for operation " + tool.operationId() + ".");
             }
-        }
+        });
 
-        boolean responseNoContent = "none".equalsIgnoreCase(tool.outputSchema().schemaType());
+        final boolean responseNoContent = "none".equalsIgnoreCase(tool.outputSchema().schemaType());
 
         return new ToolTemplateModel(
-                className,
-                tool.toolName(),
-                description,
-                method,
-                tool.path(),
-                tool.enabled(),
-                tool.exposurePolicy().exposed(),
-                tool.exposurePolicy().level(),
-                tool.tags(),
-                tool.securityPolicy().authenticated(),
-                tool.auditPolicy().enabled(),
-                tool.auditPolicy().maskFields(),
-                tool.rateLimitPolicy().requestsPerMinute(),
-                tool.operationId(),
-                clientMethodName,
-                responseNoContent,
-                inputFields,
-                List.copyOf(pathFields),
-                List.copyOf(queryFields),
-                List.copyOf(bodyFields)
+                className, tool.toolName(), description, method, tool.path(), tool.enabled(),
+                tool.exposurePolicy().exposed(), tool.exposurePolicy().level(), tool.tags(),
+                tool.securityPolicy().authenticated(), tool.auditPolicy().enabled(),
+                tool.auditPolicy().maskFields(), tool.rateLimitPolicy().requestsPerMinute(),
+                tool.operationId(), clientMethodName, responseNoContent, inputFields,
+                List.copyOf(pathFields), List.copyOf(queryFields), List.copyOf(bodyFields)
         );
     }
 
-    private InputFieldTemplateModel toInputFieldTemplateModel(SchemaField field) {
+    /**
+     * Transforms a canonical schema field into a FreeMarker template model.
+     *
+     * @param field the canonical schema field to transform
+     * @return the transformed template model
+     */
+    private InputFieldTemplateModel toInputFieldTemplateModel(final SchemaField field) {
+        
         return new InputFieldTemplateModel(
-                field.name(),
-                field.type(),
-                field.source(),
-                field.required()
+                field.name(), field.type(), field.source(), field.required()
         );
     }
 
-    private String packageToPath(String basePackage) {
+    /**
+     * Transforms a base package path into a directory path.
+     * This transformation is useful for generating project files with a standard directory structure.
+     *
+     * @param basePackage the base package path
+     * @return the transformed directory path
+     */
+    private String packageToPath(final String basePackage) {
         return basePackage.replace('.', '/');
     }
 
+    /**
+     * Transforms a raw tool name into a valid Java class name.
+     * The transformation rules are as follows:
+     *  - Trims the input string
+     *  - Replaces any non-alphanumeric characters with spaces
+     *  - Splits the string into parts using spaces as separators
+     *  - Capitalizes the first character of each part
+     *  - Removes any blank parts
+     *  - Appends the parts to form the final class name
+     *  - If the final class name is empty, appends "Generated"
+     *  - If the first character of the final class name is a digit, prepends "Tool"
+     *
+     * @param rawName the raw tool name to transform
+     * @return the transformed Java class name
+     */
     private String toClassName(String rawName) {
-        String cleaned = rawName == null ? "Generated" : rawName.trim();
-        if (cleaned.isEmpty()) {
-            return "Generated";
-        }
+        
+        final String cleaned = rawName == null ? "Generated" : rawName.trim();
+        if (cleaned.isEmpty()) return "Generated";
 
-        String normalized = cleaned.replaceAll("([a-z0-9])([A-Z])", "$1 $2");
-        String[] parts = normalized.split("[^A-Za-z0-9]+");
-        StringBuilder builder = new StringBuilder();
+        final String normalized = cleaned.replaceAll("([a-z0-9])([A-Z])", "$1 $2");
+        final List<String> parts = Arrays.asList(normalized.split("[^A-Za-z0-9]+"));
+        final StringBuilder builder = new StringBuilder();
 
-        for (String part : parts) {
-            if (part.isBlank()) {
-                continue;
-            }
-            builder.append(Character.toUpperCase(part.charAt(0)));
-            if (part.length() > 1) {
-                builder.append(part.substring(1));
-            }
-        }
+        parts.stream()
+                .filter(part -> !part.isBlank())
+                .forEach(part -> {
+                    builder.append(Character.toUpperCase(part.charAt(0)));
+                    if (part.length() > 1) {
+                        builder.append(part.substring(1));
+                    }
+        });
 
         if (builder.isEmpty()) {
             builder.append("Generated");
@@ -286,24 +351,62 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
         return builder.toString();
     }
 
-    private String toMethodName(String rawName) {
-        String className = toClassName(rawName);
+    /**
+     * Transforms a raw tool name into a valid Java method name.
+     * The transformation rules are as follows:
+     *  - Uses the transformed class name from {@link #toClassName(String)}
+     *  - Converts the first character of the class name to lowercase
+     *  - Appends the rest of the class name to form the final method name
+     *
+     * @param rawName the raw tool name to transform
+     * @return the transformed Java method name
+     */
+    private String toMethodName(final String rawName) {
+        final String className = toClassName(rawName);
         return Character.toLowerCase(className.charAt(0)) + className.substring(1);
     }
 
-    private ClientParameterTemplateModel toClientParameterField(SchemaField field, String expectedSource, String operationId) {
-        String prefix = expectedSource + ".";
-        String inputName = field.name();
+    /**
+     * Transforms a canonical schema field into a FreeMarker client parameter template model.
+     * The transformation rules are as follows:
+     *  - Checks if the input field name is null or does not start with the expected source prefix
+     *  - Checks if the input field name length is less than or equal to the prefix length
+     *  - Throws a GeneratorValidationException if the input field name is invalid
+     *  - Substrings the input field name to extract the parameter name
+     *  - Returns a new ClientParameterTemplateModel with the input name, parameter name, and required flag
+     *
+     * @param field the canonical schema field to transform
+     * @param expectedSource the expected source prefix for the input field name
+     * @param operationId the operation ID for the exception message
+     * @return the transformed client parameter template model
+     */
+    private ClientParameterTemplateModel toClientParameterField(final SchemaField field,
+                final String expectedSource, final String operationId) {
+        
+        final String prefix = expectedSource + ".";
+        final String inputName = field.name();
+        
         if (inputName == null || !inputName.startsWith(prefix) || inputName.length() <= prefix.length()) {
             throw new GeneratorValidationException("Operation " + operationId + " has invalid "
                     + expectedSource + " input field name '" + inputName + "'. Expected format: "
                     + expectedSource + ".<name>.");
         }
-        String parameterName = inputName.substring(prefix.length());
+        
+        final String parameterName = inputName.substring(prefix.length());
+        
         return new ClientParameterTemplateModel(inputName, parameterName, field.required());
     }
 
-    private ClientBodyFieldTemplateModel toClientBodyField(SchemaField field) {
+    /**
+     * Transforms a canonical schema field into a FreeMarker client body field template model.
+     * The transformation rules are as follows:
+     *  - Returns a new ClientBodyFieldTemplateModel with the input name and required flag
+     *
+     * @param field the canonical schema field to transform
+     * @return the transformed client body field template model
+     */
+    private ClientBodyFieldTemplateModel toClientBodyField(final SchemaField field) {
+        
         return new ClientBodyFieldTemplateModel(field.name(), field.required());
     }
 
