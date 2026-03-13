@@ -25,6 +25,14 @@ public class FreemarkerTemplateRenderer implements TemplateRenderer {
         this.configuration = configuration;
     }
 
+    /**
+     * Renders a generated text file from the named template and explicit template model.
+     *
+     * @param templateName the name of the template to render
+     * @param model the template model used to render the template
+     * @return the rendered text file contents
+     * @throws GeneratorValidationException if the template rendering fails
+     */
     @Override
     public String render(String templateName, Object model) {
         try {

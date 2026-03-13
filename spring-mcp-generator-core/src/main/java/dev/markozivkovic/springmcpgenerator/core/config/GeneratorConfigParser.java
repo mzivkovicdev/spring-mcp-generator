@@ -1,14 +1,5 @@
 package dev.markozivkovic.springmcpgenerator.core.config;
 
-import dev.markozivkovic.springmcpgenerator.core.model.AuditPolicy;
-import dev.markozivkovic.springmcpgenerator.core.model.ExposurePolicy;
-import dev.markozivkovic.springmcpgenerator.core.model.RateLimitPolicy;
-import dev.markozivkovic.springmcpgenerator.core.model.SecurityPolicy;
-import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
-import org.yaml.snakeyaml.LoaderOptions;
-import org.yaml.snakeyaml.Yaml;
-import org.yaml.snakeyaml.constructor.SafeConstructor;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,12 +10,29 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
+
+import dev.markozivkovic.springmcpgenerator.core.model.AuditPolicy;
+import dev.markozivkovic.springmcpgenerator.core.model.ExposurePolicy;
+import dev.markozivkovic.springmcpgenerator.core.model.RateLimitPolicy;
+import dev.markozivkovic.springmcpgenerator.core.model.SecurityPolicy;
+import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
+
 /**
  * Parses optional mcp-generator.yaml overrides.
  */
 public class GeneratorConfigParser {
 
-    public GeneratorOverrides parse(Path configPath) {
+    /**
+     * Parses optional mcp-generator.yaml overrides.
+     *
+     * @param configPath optional generator config file
+     * @return empty overrides if the file does not exist or is blank
+     * @throws GeneratorValidationException if the file does not exist, is invalid or cannot be read
+     */
+    public GeneratorOverrides parse(final Path configPath) {
         if (configPath == null) {
             return GeneratorOverrides.empty();
         }
@@ -33,12 +41,12 @@ public class GeneratorConfigParser {
         }
 
         try {
-            String content = Files.readString(configPath);
+            final String content = Files.readString(configPath);
             if (content.isBlank()) {
                 return GeneratorOverrides.empty();
             }
-            Yaml yaml = new Yaml(new SafeConstructor(new LoaderOptions()));
-            Object loaded = yaml.load(content);
+            final Yaml yaml = new Yaml(new SafeConstructor(new LoaderOptions()));
+            final Object loaded = yaml.load(content);
             if (loaded == null) {
                 return GeneratorOverrides.empty();
             }
@@ -46,15 +54,23 @@ public class GeneratorConfigParser {
                 throw new GeneratorValidationException("Generator config root must be a map/object");
             }
 
-            Map<String, Object> root = asStringObjectMap(rootMapRaw, "root");
+            final Map<String, Object> root = asStringObjectMap(rootMapRaw, "root");
             return new GeneratorOverrides(parseGeneratorOverrides(root), parseMcpOverrides(root));
         } catch (IOException e) {
             throw new GeneratorValidationException("Failed to read generator config: " + configPath, e);
         }
     }
 
-    private GeneratorOverrides.GeneratorProjectOverrides parseGeneratorOverrides(Map<String, Object> root) {
-        Map<String, Object> generator = childMap(root, "generator");
+    /**
+     * Parses generator overrides from the root map.
+     *
+     * @param root root map containing generator overrides
+     * @return empty overrides if the generator map is empty, otherwise a
+     *         parsed {@link GeneratorOverrides.GeneratorProjectOverrides}
+     */
+    private GeneratorOverrides.GeneratorProjectOverrides parseGeneratorOverrides(final Map<String, Object> root) {
+        
+        final Map<String, Object> generator = childMap(root, "generator");
         if (generator.isEmpty()) {
             return GeneratorOverrides.GeneratorProjectOverrides.empty();
         }

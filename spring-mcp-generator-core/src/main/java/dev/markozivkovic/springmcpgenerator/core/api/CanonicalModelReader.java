@@ -1,9 +1,9 @@
 package dev.markozivkovic.springmcpgenerator.core.api;
 
+import java.nio.file.Path;
+
 import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
 import dev.markozivkovic.springmcpgenerator.core.model.GeneratorSpec;
-
-import java.nio.file.Path;
 
 /**
  * Maps external inputs (OpenAPI, scanners) into a canonical generator model.
