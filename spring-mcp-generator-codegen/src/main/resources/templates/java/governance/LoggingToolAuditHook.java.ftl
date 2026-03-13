@@ -1,12 +1,13 @@
 package ${basePackage}.governance;
 
-import ${basePackage}.config.ToolRegistration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
+import ${basePackage}.config.ToolRegistration;
 
 @Component
 public class LoggingToolAuditHook implements ToolAuditHook {

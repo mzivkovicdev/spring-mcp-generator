@@ -30,7 +30,10 @@ import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationE
  */
 public class SpringBootMcpProjectGenerator implements ProjectGenerator {
 
-    private static final Set<String> SUPPORTED_RUNTIME_HTTP_METHODS = Set.of("GET", "POST");
+    private static final Set<String> SUPPORTED_RUNTIME_HTTP_METHODS = Set.of("GET", "POST", "PUT", "PATCH", "DELETE");
+    private static final Set<String> SUPPORTED_RUNTIME_REQUEST_BODY_METHODS = Set.of("POST", "PUT", "PATCH");
+    private static final String SUPPORTED_RUNTIME_HTTP_METHODS_TEXT = "GET, POST, PUT, PATCH, DELETE";
+    private static final String SUPPORTED_RUNTIME_REQUEST_BODY_METHODS_TEXT = "POST, PUT, PATCH";
     private static final Set<String> SUPPORTED_RUNTIME_INPUT_SOURCES = Set.of("path", "query", "requestBody");
 
     private final TemplateRenderer templateRenderer;
@@ -233,7 +236,7 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
         if (!SUPPORTED_RUNTIME_HTTP_METHODS.contains(method)) {
             throw new GeneratorValidationException("Operation " + tool.operationId()
                     + " uses unsupported HTTP method for generated runtime delegation: " + method
-                    + ". Supported in this iteration: GET, POST.");
+                    + ". Supported in this iteration: " + SUPPORTED_RUNTIME_HTTP_METHODS_TEXT + ".");
         }
 
         final String description = tool.description().isBlank() ? "Generated from operationId " + tool.operationId() : tool.description();
@@ -260,11 +263,11 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
                 case "path" -> pathFields.add(toClientParameterField(field, "path", tool.operationId()));
                 case "query" -> queryFields.add(toClientParameterField(field, "query", tool.operationId()));
                 case "requestBody" -> {
-                    if (!"POST".equals(method)) {
+                    if (!SUPPORTED_RUNTIME_REQUEST_BODY_METHODS.contains(method)) {
                         throw new GeneratorValidationException("Operation " + tool.operationId()
                                 + " uses requestBody with HTTP method " + method
-                                + ", which is not supported by generated runtime delegation in this iteration. "
-                                + "Supported requestBody pattern: POST with JSON body.");
+                                + ", which is not supported by generated runtime delegation in this iteration."
+                                + " Supported requestBody HTTP methods: " + SUPPORTED_RUNTIME_REQUEST_BODY_METHODS_TEXT + ".");
                     }
                     bodyFields.add(toClientBodyField(field));
                 }

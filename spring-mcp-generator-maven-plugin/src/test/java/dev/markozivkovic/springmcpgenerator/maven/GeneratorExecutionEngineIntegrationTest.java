@@ -1,6 +1,7 @@
 package dev.markozivkovic.springmcpgenerator.maven;
 
 import dev.markozivkovic.springmcpgenerator.codegen.SpringBootMcpProjectGenerator;
+import dev.markozivkovic.springmcpgenerator.core.api.GenerationFile;
 import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
 import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringControllerScanner;
 import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringMvcCanonicalModelReader;
@@ -266,6 +267,164 @@ class GeneratorExecutionEngineIntegrationTest {
         assertEquals(0, buildExitCode, "Controller-generated project build failed. See stderr/stdout in test logs.");
     }
 
+    @Test
+    void validatesDryRunsGeneratesCrudOpenApiAndBuildsGeneratedProject() throws Exception {
+        Path openApi = tempDir.resolve("crud-openapi.yaml");
+        Path output = tempDir.resolve("generated-crud-server");
+
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: User API
+                  version: 1.0.0
+                paths:
+                  /users:
+                    get:
+                      operationId: listUsers
+                      summary: List users
+                      parameters:
+                        - name: status
+                          in: query
+                          schema:
+                            type: string
+                      responses:
+                        '200':
+                          description: OK
+                          content:
+                            application/json:
+                              schema:
+                                type: array
+                                items:
+                                  type: object
+                    post:
+                      operationId: createUser
+                      summary: Create user
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              type: object
+                              required: [name]
+                              properties:
+                                name:
+                                  type: string
+                                email:
+                                  type: string
+                      responses:
+                        '201':
+                          description: Created
+                          content:
+                            application/json:
+                              schema:
+                                type: object
+                  /users/{id}:
+                    get:
+                      operationId: getUser
+                      summary: Get user
+                      parameters:
+                        - name: id
+                          in: path
+                          required: true
+                          schema:
+                            type: string
+                      responses:
+                        '200':
+                          description: OK
+                          content:
+                            application/json:
+                              schema:
+                                type: object
+                    put:
+                      operationId: updateUser
+                      summary: Update user
+                      parameters:
+                        - name: id
+                          in: path
+                          required: true
+                          schema:
+                            type: string
+                      requestBody:
+                        required: false
+                        content:
+                          application/json:
+                            schema:
+                              type: object
+                              properties:
+                                name:
+                                  type: string
+                                email:
+                                  type: string
+                      responses:
+                        '200':
+                          description: Updated
+                          content:
+                            application/json:
+                              schema:
+                                type: object
+                    delete:
+                      operationId: deleteUser
+                      summary: Delete user
+                      parameters:
+                        - name: id
+                          in: path
+                          required: true
+                          schema:
+                            type: string
+                      responses:
+                        '204':
+                          description: Deleted
+                """);
+
+        GeneratorExecutionRequest request = new GeneratorExecutionRequest(
+                openApi,
+                null,
+                output,
+                new GeneratorProjectSpec(
+                        "dev.markozivkovic",
+                        "crud-mcp-server",
+                        "0.1.0-SNAPSHOT",
+                        "dev.markozivkovic.generated.crud",
+                        "CRUD MCP Server",
+                        "Generated from CRUD OpenAPI"
+                )
+        );
+
+        GeneratorExecutionEngine engine = new GeneratorExecutionEngine();
+        assertEquals(5, engine.validate(request).mcpServerSpec().tools().size());
+
+        List<GenerationFile> dryRunFiles = engine.dryRun(request);
+        assertTrue(dryRunFiles.stream().anyMatch(file -> file.relativePath().equals("pom.xml")));
+        assertTrue(dryRunFiles.stream().anyMatch(file -> file.relativePath().endsWith("client/UpstreamApiClient.java")));
+        assertTrue(dryRunFiles.stream().anyMatch(file -> file.relativePath().endsWith("tools/ListUsersToolHandler.java")));
+        assertTrue(dryRunFiles.stream().anyMatch(file -> file.relativePath().endsWith("tools/CreateUserToolHandler.java")));
+        assertTrue(dryRunFiles.stream().anyMatch(file -> file.relativePath().endsWith("tools/GetUserToolHandler.java")));
+        assertTrue(dryRunFiles.stream().anyMatch(file -> file.relativePath().endsWith("tools/UpdateUserToolHandler.java")));
+        assertTrue(dryRunFiles.stream().anyMatch(file -> file.relativePath().endsWith("tools/DeleteUserToolHandler.java")));
+
+        engine.generate(request);
+
+        assertTrue(Files.exists(output.resolve("pom.xml")));
+        assertTrue(Files.exists(output.resolve("README.md")));
+        Path client = output.resolve("src/main/java/dev/markozivkovic/generated/crud/client/UpstreamApiClient.java");
+        assertTrue(Files.exists(client));
+
+        String clientContent = Files.readString(client);
+        assertTrue(clientContent.contains("case \"listUsers\" -> listUsers(safeInput);"));
+        assertTrue(clientContent.contains("case \"createUser\" -> createUser(safeInput);"));
+        assertTrue(clientContent.contains("case \"getUser\" -> getUser(safeInput);"));
+        assertTrue(clientContent.contains("case \"updateUser\" -> updateUser(safeInput);"));
+        assertTrue(clientContent.contains("case \"deleteUser\" -> deleteUser(safeInput);"));
+        assertTrue(clientContent.contains("this.restClient.get().uri(uri)"));
+        assertTrue(clientContent.contains("this.restClient.post().uri(uri)"));
+        assertTrue(clientContent.contains("this.restClient.put().uri(uri)"));
+        assertTrue(clientContent.contains("this.restClient.delete().uri(uri).retrieve().toBodilessEntity()"));
+
+        writeGeneratedCrudRuntimeFlowTest(output, "dev.markozivkovic.generated.crud");
+        int buildExitCode = runMavenBuild(output, tempDir.resolve("generated-m2-crud"));
+        assertEquals(0, buildExitCode, "CRUD generated project build failed. See stderr/stdout in test logs.");
+    }
+
     private void writeGeneratedRuntimeFlowTest(Path generatedProject, String basePackage) throws Exception {
         String packagePath = basePackage.replace('.', '/');
         Path testFile = generatedProject.resolve(
@@ -375,6 +534,180 @@ class GeneratorExecutionEngineIntegrationTest {
                         assertEquals("/orders/ord-9?includeHistory=true", request.pathAndQuery());
                         assertEquals("", request.body());
                         assertEquals("ok", result.get("status"));
+                    }
+
+                    private record CapturedRequest(String method, String pathAndQuery, String body) {
+                    }
+                }
+                """.formatted(basePackage));
+    }
+
+    private void writeGeneratedCrudRuntimeFlowTest(Path generatedProject, String basePackage) throws Exception {
+        String packagePath = basePackage.replace('.', '/');
+        Path testFile = generatedProject.resolve(
+                "src/test/java/" + packagePath + "/runtime/GeneratedCrudRuntimeFlowTest.java");
+        Files.createDirectories(testFile.getParent());
+
+        Files.writeString(testFile, """
+                package %1$s.runtime;
+
+                import %1$s.client.UpstreamApiClient;
+                import %1$s.config.UpstreamApiProperties;
+                import %1$s.governance.DefaultToolAuthorizer;
+                import %1$s.governance.InMemoryToolRateLimiter;
+                import %1$s.governance.LoggingToolAuditHook;
+                import %1$s.governance.ToolInvocationGovernance;
+                import %1$s.tools.CreateUserToolHandler;
+                import %1$s.tools.DeleteUserToolHandler;
+                import %1$s.tools.GetUserToolHandler;
+                import %1$s.tools.ListUsersToolHandler;
+                import %1$s.tools.UpdateUserToolHandler;
+                import com.sun.net.httpserver.HttpServer;
+                import org.junit.jupiter.api.AfterEach;
+                import org.junit.jupiter.api.BeforeEach;
+                import org.junit.jupiter.api.Test;
+                import org.springframework.web.client.RestClient;
+
+                import java.io.OutputStream;
+                import java.net.InetSocketAddress;
+                import java.nio.charset.StandardCharsets;
+                import java.util.Map;
+                import java.util.concurrent.atomic.AtomicReference;
+
+                import static org.junit.jupiter.api.Assertions.assertEquals;
+                import static org.junit.jupiter.api.Assertions.assertFalse;
+                import static org.junit.jupiter.api.Assertions.assertNotNull;
+                import static org.junit.jupiter.api.Assertions.assertTrue;
+
+                class GeneratedCrudRuntimeFlowTest {
+
+                    private final AtomicReference<CapturedRequest> lastRequest = new AtomicReference<>();
+                    private HttpServer server;
+                    private UpstreamApiClient client;
+                    private ToolInvocationGovernance governance;
+
+                    @BeforeEach
+                    void setUp() throws Exception {
+                        server = HttpServer.create(new InetSocketAddress(0), 0);
+                        server.createContext("/", exchange -> {
+                            String method = exchange.getRequestMethod();
+                            String path = exchange.getRequestURI().getPath();
+                            String pathAndQuery = exchange.getRequestURI().toString();
+                            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                            lastRequest.set(new CapturedRequest(method, pathAndQuery, body));
+
+                            if ("DELETE".equals(method) && path.startsWith("/users/")) {
+                                exchange.sendResponseHeaders(204, -1);
+                                exchange.close();
+                                return;
+                            }
+
+                            byte[] response = switch (method + " " + path) {
+                                case "GET /users" -> "[{\\"id\\":\\"u-1\\"}]".getBytes(StandardCharsets.UTF_8);
+                                case "GET /users/u-1" -> "{\\"id\\":\\"u-1\\",\\"name\\":\\"Ada\\"}".getBytes(StandardCharsets.UTF_8);
+                                case "POST /users" -> "{\\"id\\":\\"created\\"}".getBytes(StandardCharsets.UTF_8);
+                                case "PUT /users/u-1" -> "{\\"id\\":\\"u-1\\",\\"updated\\":true}".getBytes(StandardCharsets.UTF_8);
+                                default -> "{\\"status\\":\\"ok\\"}".getBytes(StandardCharsets.UTF_8);
+                            };
+
+                            exchange.getResponseHeaders().set("Content-Type", "application/json");
+                            exchange.sendResponseHeaders(200, response.length);
+                            try (OutputStream outputStream = exchange.getResponseBody()) {
+                                outputStream.write(response);
+                            }
+                        });
+                        server.start();
+
+                        UpstreamApiProperties properties = new UpstreamApiProperties();
+                        properties.setBaseUrl("http://localhost:" + server.getAddress().getPort());
+                        properties.setConnectTimeoutMs(1000);
+                        properties.setReadTimeoutMs(3000);
+                        client = new UpstreamApiClient(RestClient.builder(), properties);
+                        governance = new ToolInvocationGovernance(
+                                new DefaultToolAuthorizer(),
+                                new InMemoryToolRateLimiter(),
+                                new LoggingToolAuditHook()
+                        );
+                    }
+
+                    @AfterEach
+                    void tearDown() {
+                        if (server != null) {
+                            server.stop(0);
+                        }
+                    }
+
+                    @Test
+                    void listUsersDelegatesGetWithQueryParameter() {
+                        ListUsersToolHandler handler = new ListUsersToolHandler(client, governance);
+                        Map<String, Object> result = handler.handle(Map.of("query.status", "active"));
+
+                        CapturedRequest request = lastRequest.get();
+                        assertNotNull(request);
+                        assertEquals("GET", request.method());
+                        assertEquals("/users?status=active", request.pathAndQuery());
+                        assertTrue(request.body().isEmpty());
+                        assertTrue(result.containsKey("result"));
+                    }
+
+                    @Test
+                    void createUserDelegatesPostWithJsonBody() {
+                        CreateUserToolHandler handler = new CreateUserToolHandler(client, governance);
+                        Map<String, Object> result = handler.handle(Map.of(
+                                "name", "Ada",
+                                "email", "ada@example.com"
+                        ));
+
+                        CapturedRequest request = lastRequest.get();
+                        assertNotNull(request);
+                        assertEquals("POST", request.method());
+                        assertEquals("/users", request.pathAndQuery());
+                        assertTrue(request.body().contains("\\"name\\":\\"Ada\\""));
+                        assertTrue(request.body().contains("\\"email\\":\\"ada@example.com\\""));
+                        assertEquals("created", result.get("id"));
+                    }
+
+                    @Test
+                    void getUserDelegatesGetWithPathParameter() {
+                        GetUserToolHandler handler = new GetUserToolHandler(client, governance);
+                        Map<String, Object> result = handler.handle(Map.of("path.id", "u-1"));
+
+                        CapturedRequest request = lastRequest.get();
+                        assertNotNull(request);
+                        assertEquals("GET", request.method());
+                        assertEquals("/users/u-1", request.pathAndQuery());
+                        assertTrue(request.body().isEmpty());
+                        assertEquals("u-1", result.get("id"));
+                    }
+
+                    @Test
+                    void updateUserDelegatesPutWithOptionalRequestBody() {
+                        UpdateUserToolHandler handler = new UpdateUserToolHandler(client, governance);
+                        Map<String, Object> result = handler.handle(Map.of(
+                                "path.id", "u-1",
+                                "name", "Updated Ada"
+                        ));
+
+                        CapturedRequest request = lastRequest.get();
+                        assertNotNull(request);
+                        assertEquals("PUT", request.method());
+                        assertEquals("/users/u-1", request.pathAndQuery());
+                        assertTrue(request.body().contains("\\"name\\":\\"Updated Ada\\""));
+                        assertFalse(request.body().contains("email"));
+                        assertEquals("u-1", result.get("id"));
+                    }
+
+                    @Test
+                    void deleteUserDelegatesDeleteAndMapsNoContent() {
+                        DeleteUserToolHandler handler = new DeleteUserToolHandler(client, governance);
+                        Map<String, Object> result = handler.handle(Map.of("path.id", "u-1"));
+
+                        CapturedRequest request = lastRequest.get();
+                        assertNotNull(request);
+                        assertEquals("DELETE", request.method());
+                        assertEquals("/users/u-1", request.pathAndQuery());
+                        assertTrue(request.body().isEmpty());
+                        assertEquals("NO_CONTENT", result.get("status"));
                     }
 
                     private record CapturedRequest(String method, String pathAndQuery, String body) {

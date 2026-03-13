@@ -1,10 +1,11 @@
 package ${basePackage}.governance;
 
-import ${basePackage}.config.ToolRegistration;
-import org.springframework.stereotype.Component;
-
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+
+import org.springframework.stereotype.Component;
+
+import ${basePackage}.config.ToolRegistration;
 
 @Component
 public class InMemoryToolRateLimiter implements ToolRateLimiter {

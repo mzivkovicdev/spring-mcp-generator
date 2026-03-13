@@ -1,8 +1,8 @@
 package ${basePackage}.tools;
 
-import ${basePackage}.config.ToolRegistration;
-
 import java.util.Map;
+
+import ${basePackage}.config.ToolRegistration;
 
 public interface ToolHandler {
 

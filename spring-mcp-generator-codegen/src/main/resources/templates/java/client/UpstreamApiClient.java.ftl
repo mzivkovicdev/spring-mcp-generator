@@ -64,13 +64,21 @@ public class UpstreamApiClient {
         Object responseBody = this.restClient.get().uri(uri).retrieve().body(Object.class);
         return toOutputMap(responseBody);
 </#if>
-<#elseif tool.httpMethod == "POST">
+<#elseif tool.httpMethod == "DELETE">
+<#if tool.responseNoContent>
+        this.restClient.delete().uri(uri).retrieve().toBodilessEntity();
+        return noContentResponse();
+<#else>
+        Object responseBody = this.restClient.delete().uri(uri).retrieve().body(Object.class);
+        return toOutputMap(responseBody);
+</#if>
+<#elseif tool.httpMethod == "POST" || tool.httpMethod == "PUT" || tool.httpMethod == "PATCH">
         Map<String, Object> requestBody = buildRequestBody(
                 input,
                 List.of(<#list tool.bodyFields as field>new BodyField("${field.inputName?j_string}", ${field.required?c})<#if field_has_next>, </#if></#list>)
         );
 
-        RestClient.RequestBodySpec request = this.restClient.post().uri(uri);
+        RestClient.RequestBodySpec request = <#if tool.httpMethod == "POST">this.restClient.post().uri(uri)<#elseif tool.httpMethod == "PUT">this.restClient.put().uri(uri)<#else>this.restClient.patch().uri(uri)</#if>;
         RestClient.ResponseSpec responseSpec;
         if (requestBody.isEmpty()) {
             responseSpec = request.retrieve();

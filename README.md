@@ -206,10 +206,13 @@ For this stage, "working generation" means:
 - generated app can be started as a Spring Boot app (`mvn spring-boot:run`)
 - generated tool handlers call the generated upstream API client at runtime
 
-Current runtime limitations are intentional:
-- generated runtime delegation currently targets practical v1 patterns:
+Current runtime delegation coverage in this milestone:
+- generated runtime delegation supports practical CRUD patterns:
   - GET with path/query inputs
   - POST with JSON request body inputs
+  - PUT with path parameters and optional JSON request body inputs
+  - DELETE with path parameters and no-content response handling
+  - PATCH with JSON request body inputs
 - generated governance behavior is intentionally minimal and extension-oriented (not a full policy engine)
 - concrete MCP runtime adapter wiring is left as an extension point
-- runtime delegation currently fails fast for unsupported patterns (for example non-GET/POST in this iteration)
+- runtime delegation fails fast for unsupported patterns (for example unsupported HTTP methods or unsupported input sources)

@@ -260,11 +260,14 @@ The generated `UpstreamApiClient` reads these properties via `UpstreamApiPropert
 - Supported outbound mapping patterns in this iteration:
   - `GET` with path/query parameters
   - `POST` with JSON request body
+  - `PUT` with path/query parameters and optional JSON request body
+  - `DELETE` with path/query parameters
+  - `PATCH` with path/query parameters and optional JSON request body
 - JSON responses are mapped into `Map<String, Object>` output.
 - No-content successful responses are mapped to `{ "status": "NO_CONTENT" }`.
 
 Intentional limits for now:
-- non-`GET`/`POST` runtime delegation is not generated in this iteration
+- request body runtime forwarding is currently generated for `POST`, `PUT`, and `PATCH` only
 - header/cookie runtime forwarding is not generated in this iteration
 - MCP runtime adapter wiring remains an extension point
 - no framework-level security integration (OAuth2/JWT/session) is generated yet
@@ -303,7 +306,7 @@ Current scanner limitations are explicit and fail fast:
 - ambiguous mappings and duplicate route signatures
 - multipart/file upload request patterns (`@RequestPart`, `MultipartFile`)
 - unsupported generic signatures that cannot be mapped reliably yet
-- generated runtime delegation currently supports `GET` and `POST` operations only
+- generated runtime delegation currently supports `GET`, `POST`, `PUT`, `PATCH`, and `DELETE` operations
 
 ## Service-layer scanning foundation (programmatic)
 

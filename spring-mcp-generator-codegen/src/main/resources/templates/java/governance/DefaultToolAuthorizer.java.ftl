@@ -1,9 +1,10 @@
 package ${basePackage}.governance;
 
-import ${basePackage}.config.ToolRegistration;
+import java.util.Map;
+
 import org.springframework.stereotype.Component;
 
-import java.util.Map;
+import ${basePackage}.config.ToolRegistration;
 
 @Component
 public class DefaultToolAuthorizer implements ToolAuthorizer {

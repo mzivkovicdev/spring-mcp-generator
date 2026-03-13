@@ -29,8 +29,8 @@ class SpringBootMcpProjectGeneratorTest {
     Path tempDir;
 
     @Test
-    void generatesClientHandlersAndConfigurationForGetAndPostOperations() throws Exception {
-        GeneratorSpec spec = specWithGetAndPostTools();
+    void generatesClientHandlersAndConfigurationForCrudOperations() throws Exception {
+        GeneratorSpec spec = specWithCrudTools();
         SpringBootMcpProjectGenerator generator = new SpringBootMcpProjectGenerator();
 
         List<GenerationFile> plannedFiles = generator.plan(spec);
@@ -39,6 +39,8 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("client/UpstreamApiClient.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("tools/CreateOrderToolHandler.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("tools/ListOrdersToolHandler.java")));
+        assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("tools/UpdateOrderToolHandler.java")));
+        assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("tools/DeleteOrderToolHandler.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/ToolInvocationGovernance.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/DefaultToolAuthorizer.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/LoggingToolAuditHook.java")));
@@ -51,6 +53,10 @@ class SpringBootMcpProjectGeneratorTest {
                 "src/main/java/dev/markozivkovic/generated/orders/tools/CreateOrderToolHandler.java");
         Path listHandler = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/tools/ListOrdersToolHandler.java");
+        Path updateHandler = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/tools/UpdateOrderToolHandler.java");
+        Path deleteHandler = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/tools/DeleteOrderToolHandler.java");
         Path toolRegistration = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/config/ToolRegistration.java");
         Path governance = tempDir.resolve(
@@ -68,6 +74,8 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(Files.exists(client));
         assertTrue(Files.exists(createHandler));
         assertTrue(Files.exists(listHandler));
+        assertTrue(Files.exists(updateHandler));
+        assertTrue(Files.exists(deleteHandler));
         assertTrue(Files.exists(toolRegistration));
         assertTrue(Files.exists(governance));
         assertTrue(Files.exists(authorizer));
@@ -79,6 +87,8 @@ class SpringBootMcpProjectGeneratorTest {
         String clientContent = Files.readString(client);
         String createHandlerContent = Files.readString(createHandler);
         String listHandlerContent = Files.readString(listHandler);
+        String updateHandlerContent = Files.readString(updateHandler);
+        String deleteHandlerContent = Files.readString(deleteHandler);
         String toolRegistrationContent = Files.readString(toolRegistration);
         String governanceContent = Files.readString(governance);
         String authorizerContent = Files.readString(authorizer);
@@ -89,11 +99,17 @@ class SpringBootMcpProjectGeneratorTest {
 
         assertTrue(clientContent.contains("case \"createOrder\" -> createOrder(safeInput);"));
         assertTrue(clientContent.contains("case \"listOrders\" -> listOrders(safeInput);"));
+        assertTrue(clientContent.contains("case \"updateOrder\" -> updateOrder(safeInput);"));
+        assertTrue(clientContent.contains("case \"deleteOrder\" -> deleteOrder(safeInput);"));
         assertTrue(clientContent.contains("this.restClient.get().uri(uri).retrieve().body(Object.class)"));
         assertTrue(clientContent.contains("this.restClient.post().uri(uri)"));
+        assertTrue(clientContent.contains("this.restClient.put().uri(uri)"));
+        assertTrue(clientContent.contains("this.restClient.delete().uri(uri).retrieve().toBodilessEntity()"));
         assertTrue(clientContent.contains("new ParameterBinding(\"path.orderId\", \"orderId\", true)"));
         assertTrue(clientContent.contains("new ParameterBinding(\"query.status\", \"status\", false)"));
         assertTrue(clientContent.contains("new BodyField(\"metadata.channel\", false)"));
+        assertTrue(clientContent.contains("new BodyField(\"notes\", false)"));
+        assertTrue(clientContent.contains("response.put(\"status\", \"NO_CONTENT\")"));
         assertTrue(clientContent.contains("requestFactory.setConnectTimeout(properties.getConnectTimeoutMs())"));
         assertTrue(clientContent.contains("requestFactory.setReadTimeout(properties.getReadTimeoutMs())"));
 
@@ -106,6 +122,8 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(createHandlerContent.contains("List.of(\"creditCardNumber\")"));
         assertTrue(createHandlerContent.contains("\"public\""));
         assertTrue(listHandlerContent.contains("Map<String, Object> output = upstreamApiClient.invoke(\"listOrders\", input);"));
+        assertTrue(updateHandlerContent.contains("Map<String, Object> output = upstreamApiClient.invoke(\"updateOrder\", input);"));
+        assertTrue(deleteHandlerContent.contains("Map<String, Object> output = upstreamApiClient.invoke(\"deleteOrder\", input);"));
         assertTrue(mcpConfigContent.contains("registration.enabled() && registration.exposed()"));
 
         assertTrue(toolRegistrationContent.contains("boolean enabled"));
@@ -138,7 +156,7 @@ class SpringBootMcpProjectGeneratorTest {
                         "updateOrder",
                         "updateOrder",
                         "Update order",
-                        "PUT",
+                        "OPTIONS",
                         "/orders/{orderId}",
                         true,
                         List.of("orders"),
@@ -153,7 +171,35 @@ class SpringBootMcpProjectGeneratorTest {
                 ))));
 
         assertTrue(ex.getMessage().contains("unsupported HTTP method"));
-        assertTrue(ex.getMessage().contains("Supported in this iteration: GET, POST"));
+        assertTrue(ex.getMessage().contains("Supported in this iteration: GET, POST, PUT, PATCH, DELETE"));
+    }
+
+    @Test
+    void failsClearlyForUnsupportedRequestBodyMethodInGeneratedRuntime() {
+        SpringBootMcpProjectGenerator generator = new SpringBootMcpProjectGenerator();
+
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+                () -> generator.plan(specWithSingleTool(new ToolDefinition(
+                        "deleteOrder",
+                        "deleteOrder",
+                        "Delete order",
+                        "DELETE",
+                        "/orders/{orderId}",
+                        true,
+                        List.of("orders"),
+                        new InputSchema(List.of(
+                                new SchemaField("path.orderId", "string", true, "", "path"),
+                                new SchemaField("reason", "string", false, "", "requestBody")
+                        )),
+                        new OutputSchema("", "none", ""),
+                        new ExposurePolicy(true, "public"),
+                        new SecurityPolicy(false),
+                        new AuditPolicy(false, List.of()),
+                        new RateLimitPolicy(null)
+                ))));
+
+        assertTrue(ex.getMessage().contains("uses requestBody with HTTP method DELETE"));
+        assertTrue(ex.getMessage().contains("Supported requestBody HTTP methods: POST, PUT, PATCH"));
     }
 
     @Test
@@ -183,7 +229,7 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(ex.getMessage().contains("Supported in this iteration: path, query, requestBody"));
     }
 
-    private GeneratorSpec specWithGetAndPostTools() {
+    private GeneratorSpec specWithCrudTools() {
         ToolDefinition createOrder = new ToolDefinition(
                 "createOrder",
                 "createOrder",
@@ -222,7 +268,44 @@ class SpringBootMcpProjectGeneratorTest {
                 new RateLimitPolicy(null)
         );
 
-        return specWithSingleTool(createOrder, listOrders);
+        ToolDefinition updateOrder = new ToolDefinition(
+                "updateOrder",
+                "updateOrder",
+                "Update order",
+                "PUT",
+                "/orders/{orderId}",
+                true,
+                List.of("orders"),
+                new InputSchema(List.of(
+                        new SchemaField("path.orderId", "string", true, "", "path"),
+                        new SchemaField("notes", "string", false, "", "requestBody")
+                )),
+                new OutputSchema("application/json", "object", ""),
+                new ExposurePolicy(true, "public"),
+                new SecurityPolicy(false),
+                new AuditPolicy(false, List.of()),
+                new RateLimitPolicy(null)
+        );
+
+        ToolDefinition deleteOrder = new ToolDefinition(
+                "deleteOrder",
+                "deleteOrder",
+                "Delete order",
+                "DELETE",
+                "/orders/{orderId}",
+                true,
+                List.of("orders"),
+                new InputSchema(List.of(
+                        new SchemaField("path.orderId", "string", true, "", "path")
+                )),
+                new OutputSchema("", "none", ""),
+                new ExposurePolicy(true, "public"),
+                new SecurityPolicy(false),
+                new AuditPolicy(false, List.of()),
+                new RateLimitPolicy(null)
+        );
+
+        return specWithSingleTool(createOrder, listOrders, updateOrder, deleteOrder);
     }
 
     private GeneratorSpec specWithSingleTool(ToolDefinition... tools) {

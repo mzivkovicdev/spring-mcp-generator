@@ -65,7 +65,7 @@ and practical outbound request verification using a lightweight mock HTTP server
 5. `RestClient` performs outbound HTTP calls against `generated.upstream.base-url`.
 6. Response payload is normalized into `Map<String, Object>` for tool output.
 
-Current runtime delegation support targets practical v1 patterns (`GET` and `POST`) and fails fast for unsupported patterns.
+Current runtime delegation support targets practical CRUD-focused v1 patterns (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) and fails fast for unsupported patterns.
 Generated `application.yml` includes a governance marker (`generated.mcp.governance.enforcement-mode=basic-hooks`)
 to make minimal runtime enforcement behavior explicit.
 
@@ -83,7 +83,7 @@ Current support includes:
 
 Current explicit limitations include:
 - OpenAPI remains the main and fully supported generation input
-- generated runtime delegation currently supports `GET` and `POST` operations only
+- generated runtime request-body forwarding is limited to `POST`, `PUT`, and `PATCH`
 - no `@Controller`-first view/controller scanning path
 - service scanning is a separate foundation module and not part of the controller-generation goal
 - clear failures for unsupported patterns such as ambiguous mappings, multipart `@RequestPart`, and unsupported generic signatures

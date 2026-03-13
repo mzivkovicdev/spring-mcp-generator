@@ -1,12 +1,13 @@
 package ${basePackage}.tools;
 
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.stereotype.Component;
+
 import ${basePackage}.client.UpstreamApiClient;
 import ${basePackage}.config.ToolRegistration;
 import ${basePackage}.governance.ToolInvocationGovernance;
-import org.springframework.stereotype.Component;
-
-import java.util.List;
-import java.util.Map;
 
 @Component
 public class ${tool.className} implements ToolHandler {
