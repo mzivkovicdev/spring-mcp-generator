@@ -8,6 +8,7 @@
 - Spring MVC controller scanning mapped to canonical model
 - service-layer scanning foundation mapped to canonical model
 - Maven plugin controller analysis goal for Spring MVC scanning inspectability
+- Maven plugin service analysis goal for service-layer scanning inspectability
 - Maven plugin controller-driven generation goal (`generate-from-controllers`)
 - shared governance/security metadata foundation across OpenAPI, controller, and service-scan inputs
 - minimal governance/security runtime hooks in generated projects (disabled/exposure guard, auth/audit/rate-limit extension points)
@@ -16,6 +17,7 @@
   - `validate`
   - `dry-run`
   - `analyze-controllers`
+  - `analyze-services`
   - `generate-from-controllers`
 
 ## Next milestones
@@ -25,7 +27,7 @@
    - merge-safe file markers
 
 2. Additional input sources
-   - Maven plugin wiring for service-layer scanning and generation workflow
+   - generation workflow from scanned service methods
 
 3. Governance/security evolution
    - framework-integrated auth enforcement

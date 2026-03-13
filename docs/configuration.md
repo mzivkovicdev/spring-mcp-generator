@@ -7,7 +7,9 @@
 - `springMcp.outputDirectory` (optional): output directory for generated project
 - `springMcp.controllerScanMode` (`auto` | `compiled` | `source`, default `auto`) for `analyze-controllers` and `generate-from-controllers`
 - `springMcp.controllerScanPath` (optional directory override) for `analyze-controllers` and `generate-from-controllers`
-- `springMcp.failOnUnsupported` (`true`/`false`, default `true`) for `analyze-controllers` and `generate-from-controllers`
+- `springMcp.serviceScanMode` (`auto` | `compiled` | `source`, default `auto`) for `analyze-services`
+- `springMcp.serviceScanPath` (optional directory override) for `analyze-services`
+- `springMcp.failOnUnsupported` (`true`/`false`, default `true`) for `analyze-controllers`, `analyze-services`, and `generate-from-controllers`
 
 Default generation values if not provided in config:
 
@@ -160,6 +162,38 @@ Analysis report includes:
 - per-operation status (`SUPPORTED` / `UNSUPPORTED`)
 - unsupported detail messages
 
+## Service analysis goal
+
+Run service analysis with Maven:
+
+```bash
+mvn -pl spring-mcp-generator-maven-plugin -am \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:analyze-services \
+  -DspringMcp.serviceScanMode=auto \
+  -DspringMcp.failOnUnsupported=false
+```
+
+Service analysis parameters:
+- `springMcp.serviceScanMode` (`auto` | `compiled` | `source`, default `auto`)
+- `springMcp.serviceScanPath` (optional directory override)
+- `springMcp.writeServiceAnalysis` (`true`/`false`, default `true`)
+- `springMcp.serviceAnalysisOutputFile` (default `${project.build.directory}/service-analysis.json`)
+- `springMcp.failOnUnsupported` (`true`/`false`, default `true`)
+
+`auto` mode behavior:
+- if `serviceScanPath` is provided, detect `.class` vs `.java` content
+- otherwise prefer `${project.build.outputDirectory}` when `.class` files exist
+- fallback to `${project.basedir}/src/main/java` when `.java` files exist
+
+Analysis report includes:
+- discovered service classes/method signatures
+- derived operation identity and tool names
+- canonical placeholder transport metadata (`POST /services/<toolName>`)
+- input field mapping summary
+- output schema summary
+- per-method status (`SUPPORTED` / `UNSUPPORTED`)
+- unsupported detail messages
+
 ## Controller-driven generation goal
 
 Run generation from Spring MVC controllers:
@@ -274,7 +308,7 @@ Current scanner limitations are explicit and fail fast:
 ## Service-layer scanning foundation (programmatic)
 
 Service scanning is currently introduced as a programmatic foundation module.
-It is not yet wired as a Maven plugin generation goal.
+It includes a Maven plugin analysis goal (`analyze-services`) but is not yet wired as a generation goal.
 
 Programmatic scanner usage:
 
@@ -306,4 +340,4 @@ Current service scanner limitations are explicit:
 - overloaded methods that collide on `<ClassSimpleName>.<methodName>` are treated as unsupported
 - async/reactive signatures are unsupported (for example `CompletionStage`, `Future`, Reactor/Rx types)
 - infrastructure-oriented parameter types are unsupported
-- no plugin goal integration for service-driven generation yet
+- no generation goal integration for service-derived output yet

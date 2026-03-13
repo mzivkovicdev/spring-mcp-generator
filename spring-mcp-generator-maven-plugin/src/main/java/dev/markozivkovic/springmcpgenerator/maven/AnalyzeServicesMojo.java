@@ -1,0 +1,162 @@
+package dev.markozivkovic.springmcpgenerator.maven;
+
+import dev.markozivkovic.springmcpgenerator.scannerservice.ServiceMethodScanner;
+import org.apache.maven.plugin.MojoExecutionException;
+import org.apache.maven.plugin.MojoFailureException;
+import org.apache.maven.plugins.annotations.Mojo;
+import org.apache.maven.plugins.annotations.Parameter;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashSet;
+import java.util.Set;
+
+/**
+ * Scans Spring service-layer classes and reports canonical mapping analysis.
+ */
+@Mojo(name = "analyze-services")
+public class AnalyzeServicesMojo extends AbstractGeneratorMojo {
+
+    private final ServiceScanInputResolver scanInputResolver = new ServiceScanInputResolver();
+
+    @Parameter(property = "springMcp.serviceScanPath")
+    private File serviceScanPath;
+
+    @Parameter(property = "springMcp.serviceScanMode", defaultValue = "auto")
+    private String serviceScanMode;
+
+    @Parameter(property = "springMcp.writeServiceAnalysis", defaultValue = "true")
+    private boolean writeServiceAnalysis;
+
+    @Parameter(property = "springMcp.serviceAnalysisOutputFile", defaultValue = "${project.build.directory}/service-analysis.json")
+    private File serviceAnalysisOutputFile;
+
+    @Parameter(property = "springMcp.failOnUnsupported", defaultValue = "true")
+    private boolean failOnUnsupported;
+
+    @Parameter(defaultValue = "${project.build.outputDirectory}", readonly = true)
+    private File projectBuildOutputDirectory;
+
+    @Parameter(defaultValue = "${project.basedir}/src/main/java", readonly = true)
+    private File projectSourceDirectory;
+
+    @Override
+    public void execute() throws MojoExecutionException, MojoFailureException {
+        try {
+            ServiceMethodScanner scanner = new ServiceMethodScanner();
+            ServiceScanInputResolver.ScanInput input = scanInputResolver.resolve(
+                    serviceScanPath,
+                    serviceScanMode,
+                    projectBuildOutputDirectory,
+                    projectSourceDirectory
+            );
+            ServiceMethodScanner.ServiceScanReport report = analyze(scanner, input);
+
+            long supportedCount = report.methods().stream().filter(ServiceMethodScanner.ServiceMethodAnalysis::supported).count();
+            long unsupportedCount = report.methods().size() - supportedCount;
+            int serviceCount = countServices(report);
+
+            getLog().info("Service analysis complete.");
+            getLog().info("Input path: " + input.path());
+            getLog().info("Scan mode: " + input.mode());
+            getLog().info("Services discovered: " + serviceCount);
+            getLog().info("Mapped methods: " + report.methods().size());
+            getLog().info("Supported methods: " + supportedCount);
+            getLog().info("Unsupported methods: " + unsupportedCount);
+
+            report.methods().stream()
+                    .sorted((left, right) -> {
+                        int byService = left.serviceClass().compareTo(right.serviceClass());
+                        if (byService != 0) {
+                            return byService;
+                        }
+                        return left.methodSignature().compareTo(right.methodSignature());
+                    })
+                    .forEach(method -> {
+                        if (method.supported()) {
+                            getLog().info(" [SUPPORTED] " + method.serviceClass() + "#"
+                                    + methodName(method.methodSignature())
+                                    + " -> " + method.toolName() + " (" + method.operationId() + ")");
+                        } else {
+                            getLog().warn(" [UNSUPPORTED] " + method.serviceClass() + "#"
+                                    + methodName(method.methodSignature()) + " -> " + method.detail());
+                        }
+                    });
+
+            if (writeServiceAnalysis) {
+                writeReport(report, input, serviceCount);
+            }
+
+            if (unsupportedCount > 0 && failOnUnsupported) {
+                throw new MojoFailureException("Service analysis found unsupported patterns ("
+                        + unsupportedCount + "). Re-run with -DspringMcp.failOnUnsupported=false to continue.");
+            }
+
+            if (report.methods().isEmpty()) {
+                throw new MojoFailureException("No eligible public methods discovered in @Service classes.");
+            }
+        } catch (MojoFailureException e) {
+            throw e;
+        } catch (IllegalArgumentException e) {
+            throw new MojoFailureException(e.getMessage(), e);
+        } catch (Exception e) {
+            throw new MojoExecutionException("Unexpected service analysis failure", e);
+        }
+    }
+
+    private void writeReport(
+            ServiceMethodScanner.ServiceScanReport report,
+            ServiceScanInputResolver.ScanInput input,
+            int serviceCount
+    ) throws MojoExecutionException {
+        Path outputPath = serviceAnalysisOutputFile.toPath();
+        try {
+            if (outputPath.getParent() != null) {
+                Files.createDirectories(outputPath.getParent());
+            }
+
+            String json = ServiceAnalysisReportWriter.toJson(
+                    report,
+                    input.path().toAbsolutePath().toString(),
+                    input.mode(),
+                    serviceCount
+            );
+            Files.writeString(outputPath, json);
+            getLog().info("Service analysis report written to: " + outputPath.toAbsolutePath());
+        } catch (Exception e) {
+            throw new MojoExecutionException("Failed writing service analysis report to " + outputPath, e);
+        }
+    }
+
+    private int countServices(ServiceMethodScanner.ServiceScanReport report) {
+        Set<String> services = new LinkedHashSet<>();
+        for (ServiceMethodScanner.ServiceMethodAnalysis method : report.methods()) {
+            services.add(method.serviceClass());
+        }
+        return services.size();
+    }
+
+    private String methodName(String signature) {
+        int nameEnd = signature.indexOf('(');
+        if (nameEnd < 0) {
+            return signature;
+        }
+        int methodStart = signature.lastIndexOf('.', nameEnd);
+        if (methodStart < 0) {
+            return signature;
+        }
+        return signature.substring(methodStart + 1, nameEnd);
+    }
+
+    private ServiceMethodScanner.ServiceScanReport analyze(
+            ServiceMethodScanner scanner,
+            ServiceScanInputResolver.ScanInput input
+    ) {
+        return switch (input.mode()) {
+            case "compiled" -> scanner.analyzeCompiledClasses(input.path());
+            case "source" -> scanner.analyzeSourceDirectory(input.path());
+            default -> throw new IllegalArgumentException("Unexpected scan mode: " + input.mode());
+        };
+    }
+}

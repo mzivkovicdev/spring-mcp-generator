@@ -16,6 +16,7 @@ Implemented in this repository:
 - Spring MVC controller scanning module
 - service-layer scanning foundation module
 - Maven plugin controller analysis goal (`analyze-controllers`)
+- Maven plugin service analysis goal (`analyze-services`)
 - Maven plugin controller-driven generation goal (`generate-from-controllers`)
 - canonical internal model decoupled from OpenAPI classes
 - deterministic Spring Boot skeleton generation
@@ -25,7 +26,7 @@ Implemented in this repository:
 - generated governance runtime hooks (authorizer, audit hook, rate limiter, invocation orchestrator)
 - generated upstream runtime properties (base URL + timeouts)
 - FreeMarker (`.ftl`) template-driven text file generation
-- Maven plugin goals: `generate`, `validate`, `dry-run`, `analyze-controllers`, `generate-from-controllers`
+- Maven plugin goals: `generate`, `validate`, `dry-run`, `analyze-controllers`, `analyze-services`, `generate-from-controllers`
 - end-to-end verification that generated projects can be built with Maven
 - practical generated-runtime verification with outbound HTTP request checks
 
@@ -78,7 +79,8 @@ Service-layer scanning foundation behavior:
 - maps supported methods into canonical `ToolDefinition` records
 - supports source-directory scanning and compiled-class scanning
 - emits explicit unsupported analysis for ambiguous/unsupported method shapes
-- currently exposed as a programmatic foundation (not yet a plugin generation goal)
+- includes Maven plugin analysis goal (`analyze-services`) for report/export workflows
+- generation from service scanning is not wired yet
 
 Governance/security metadata foundation (shared across OpenAPI/controller flows and service-scanner foundation):
 - `enabled` tool selection metadata
@@ -143,7 +145,16 @@ mvn -pl spring-mcp-generator-maven-plugin -am \
   -DspringMcp.failOnUnsupported=false
 ```
 
-6. Generate from Spring MVC controllers:
+6. Analyze Spring service-layer classes:
+
+```bash
+mvn -pl spring-mcp-generator-maven-plugin -am \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:analyze-services \
+  -DspringMcp.serviceScanMode=auto \
+  -DspringMcp.failOnUnsupported=false
+```
+
+7. Generate from Spring MVC controllers:
 
 ```bash
 mvn -pl spring-mcp-generator-maven-plugin -am \
@@ -153,7 +164,7 @@ mvn -pl spring-mcp-generator-maven-plugin -am \
   -DspringMcp.outputDirectory="$(pwd)/target/generated-from-controllers"
 ```
 
-7. Build the generated Spring Boot project:
+8. Build the generated Spring Boot project:
 
 ```bash
 mvn -q -DskipTests package \
