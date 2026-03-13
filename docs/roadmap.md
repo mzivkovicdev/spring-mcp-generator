@@ -1,0 +1,31 @@
+# Roadmap
+
+## Milestone 1 (current)
+
+- OpenAPI-first input flow
+- canonical model abstraction
+- inspectable Spring Boot skeleton generation
+- Maven plugin goals:
+  - `generate`
+  - `validate`
+  - `dry-run`
+
+## Next milestones
+
+1. Safer regeneration and diffing
+   - `diff` goal
+   - merge-safe file markers
+
+2. Additional input sources
+   - Spring controller scanner module
+   - service-layer scanner module
+
+3. Governance/security evolution
+   - pluggable auth enforcement
+   - audit logging implementation
+   - rate-limit enforcement
+
+4. Better generated code ergonomics
+   - richer DTO generation
+   - stronger schema support
+   - package-by-feature refinements

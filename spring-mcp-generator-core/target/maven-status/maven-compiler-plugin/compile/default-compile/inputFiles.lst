@@ -1,0 +1,15 @@
+/home/marko/Desktop/my projects/spring-mcp-generator/spring-mcp-generator-core/src/main/java/dev/markozivkovic/springmcpgenerator/core/api/CanonicalModelReader.java
+/home/marko/Desktop/my projects/spring-mcp-generator/spring-mcp-generator-core/src/main/java/dev/markozivkovic/springmcpgenerator/core/api/GenerationFile.java
+/home/marko/Desktop/my projects/spring-mcp-generator/spring-mcp-generator-core/src/main/java/dev/markozivkovic/springmcpgenerator/core/api/ProjectGenerator.java
+/home/marko/Desktop/my projects/spring-mcp-generator/spring-mcp-generator-core/src/main/java/dev/markozivkovic/springmcpgenerator/core/config/GeneratorOverrides.java
+/home/marko/Desktop/my projects/spring-mcp-generator/spring-mcp-generator-core/src/main/java/dev/markozivkovic/springmcpgenerator/core/model/AuditPolicy.java
+/home/marko/Desktop/my projects/spring-mcp-generator/spring-mcp-generator-core/src/main/java/dev/markozivkovic/springmcpgenerator/core/model/GeneratorProjectSpec.java
+/home/marko/Desktop/my projects/spring-mcp-generator/spring-mcp-generator-core/src/main/java/dev/markozivkovic/springmcpgenerator/core/model/GeneratorSpec.java
+/home/marko/Desktop/my projects/spring-mcp-generator/spring-mcp-generator-core/src/main/java/dev/markozivkovic/springmcpgenerator/core/model/InputSchema.java
+/home/marko/Desktop/my projects/spring-mcp-generator/spring-mcp-generator-core/src/main/java/dev/markozivkovic/springmcpgenerator/core/model/McpServerSpec.java
+/home/marko/Desktop/my projects/spring-mcp-generator/spring-mcp-generator-core/src/main/java/dev/markozivkovic/springmcpgenerator/core/model/OutputSchema.java
+/home/marko/Desktop/my projects/spring-mcp-generator/spring-mcp-generator-core/src/main/java/dev/markozivkovic/springmcpgenerator/core/model/RateLimitPolicy.java
+/home/marko/Desktop/my projects/spring-mcp-generator/spring-mcp-generator-core/src/main/java/dev/markozivkovic/springmcpgenerator/core/model/SchemaField.java
+/home/marko/Desktop/my projects/spring-mcp-generator/spring-mcp-generator-core/src/main/java/dev/markozivkovic/springmcpgenerator/core/model/SecurityPolicy.java
+/home/marko/Desktop/my projects/spring-mcp-generator/spring-mcp-generator-core/src/main/java/dev/markozivkovic/springmcpgenerator/core/model/ToolDefinition.java
+/home/marko/Desktop/my projects/spring-mcp-generator/spring-mcp-generator-core/src/main/java/dev/markozivkovic/springmcpgenerator/core/validation/GeneratorValidationException.java

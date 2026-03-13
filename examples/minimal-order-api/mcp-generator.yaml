@@ -1,0 +1,31 @@
+generator:
+  groupId: dev.markozivkovic
+  artifactId: order-mcp-server
+  version: 0.1.0-SNAPSHOT
+  basePackage: dev.markozivkovic.generated.orders
+  projectName: Order MCP Server
+  description: Generated MCP server for order operations
+
+mcp:
+  server:
+    name: order-mcp-server
+    version: 0.1.0
+  tools:
+    - operationId: createOrder
+      enabled: true
+      exposedName: create_order
+      description: Create a new order
+      tags: [orders, write]
+      security:
+        authenticated: true
+      audit:
+        enabled: true
+        maskFields: [creditCardNumber]
+      rateLimit:
+        requestsPerMinute: 30
+    - operationId: getOrder
+      enabled: true
+      exposedName: get_order
+      tags: [orders, read]
+    - operationId: deleteOrder
+      enabled: false

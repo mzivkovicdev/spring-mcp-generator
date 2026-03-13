@@ -1,0 +1,13 @@
+spring:
+  application:
+    name: order-mcp-server
+
+generated:
+  mcp:
+    server:
+      name: order-mcp-server
+      version: 0.1.0
+  upstream:
+    base-url: http://localhost:8080
+    connect-timeout-ms: 1000
+    read-timeout-ms: 3000

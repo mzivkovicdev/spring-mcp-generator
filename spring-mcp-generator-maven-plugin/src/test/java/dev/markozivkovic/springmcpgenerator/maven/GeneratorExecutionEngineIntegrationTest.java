@@ -1,0 +1,83 @@
+package dev.markozivkovic.springmcpgenerator.maven;
+
+import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class GeneratorExecutionEngineIntegrationTest {
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void runsEndToEndGenerationFlow() throws Exception {
+        Path openApi = tempDir.resolve("openapi.yaml");
+        Path config = tempDir.resolve("mcp-generator.yaml");
+        Path output = tempDir.resolve("generated-server");
+
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: Order API
+                  version: 1.0.0
+                paths:
+                  /orders:
+                    post:
+                      operationId: createOrder
+                      summary: Create order
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              type: object
+                              properties:
+                                customerId:
+                                  type: string
+                      responses:
+                        '201':
+                          description: Created
+                          content:
+                            application/json:
+                              schema:
+                                type: object
+                """);
+
+        Files.writeString(config, """
+                generator:
+                  artifactId: order-mcp-server
+                  basePackage: dev.markozivkovic.generated.orders
+                mcp:
+                  tools:
+                    - operationId: createOrder
+                      enabled: true
+                      exposedName: create_order
+                """);
+
+        GeneratorExecutionRequest request = new GeneratorExecutionRequest(
+                openApi,
+                config,
+                output,
+                new GeneratorProjectSpec(
+                        "dev.markozivkovic",
+                        "generated-mcp-server",
+                        "0.1.0-SNAPSHOT",
+                        "dev.markozivkovic.generated",
+                        "Generated MCP Server",
+                        "Generated server"
+                )
+        );
+
+        new GeneratorExecutionEngine().generate(request);
+
+        assertTrue(Files.exists(output.resolve("pom.xml")));
+        assertTrue(Files.exists(output.resolve("README.md")));
+        assertTrue(Files.exists(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/tools/CreateOrderToolHandler.java")));
+    }
+}

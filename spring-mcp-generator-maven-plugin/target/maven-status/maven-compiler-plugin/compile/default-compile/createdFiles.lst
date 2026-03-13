@@ -1,0 +1,6 @@
+dev/markozivkovic/springmcpgenerator/maven/GeneratorExecutionEngine.class
+dev/markozivkovic/springmcpgenerator/maven/AbstractGeneratorMojo.class
+dev/markozivkovic/springmcpgenerator/maven/ValidateMojo.class
+dev/markozivkovic/springmcpgenerator/maven/GenerateMojo.class
+dev/markozivkovic/springmcpgenerator/maven/GeneratorExecutionRequest.class
+dev/markozivkovic/springmcpgenerator/maven/DryRunMojo.class
