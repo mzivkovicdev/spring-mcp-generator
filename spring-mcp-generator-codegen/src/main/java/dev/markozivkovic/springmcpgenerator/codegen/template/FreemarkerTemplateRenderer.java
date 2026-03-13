@@ -1,14 +1,14 @@
 package dev.markozivkovic.springmcpgenerator.codegen.template;
 
+import java.io.IOException;
+import java.io.StringWriter;
+import java.util.Objects;
+
 import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
 import freemarker.template.Configuration;
 import freemarker.template.Template;
 import freemarker.template.TemplateException;
 import freemarker.template.TemplateExceptionHandler;
-
-import java.io.IOException;
-import java.io.StringWriter;
-import java.util.Objects;
 
 /**
  * FreeMarker-based renderer used for all generated text files.
@@ -21,15 +21,15 @@ public class FreemarkerTemplateRenderer implements TemplateRenderer {
         this(defaultConfiguration());
     }
 
-    public FreemarkerTemplateRenderer(Configuration configuration) {
-        this.configuration = Objects.requireNonNull(configuration, "configuration must not be null");
+    public FreemarkerTemplateRenderer(final Configuration configuration) {
+        this.configuration = configuration;
     }
 
     @Override
     public String render(String templateName, Object model) {
         try {
-            Template template = configuration.getTemplate(templateName);
-            StringWriter writer = new StringWriter();
+            final Template template = configuration.getTemplate(templateName);
+            final StringWriter writer = new StringWriter();
             template.process(model, writer);
             return writer.toString();
         } catch (IOException | TemplateException e) {
@@ -37,8 +37,13 @@ public class FreemarkerTemplateRenderer implements TemplateRenderer {
         }
     }
 
+    /**
+     * Default FreeMarker configuration settings used by the {@link FreemarkerTemplateRenderer}.
+     * 
+     * @return the default FreeMarker configuration
+     */
     private static Configuration defaultConfiguration() {
-        Configuration configuration = new Configuration(Configuration.VERSION_2_3_34);
+        final Configuration configuration = new Configuration(Configuration.VERSION_2_3_34);
         configuration.setClassLoaderForTemplateLoading(FreemarkerTemplateRenderer.class.getClassLoader(), "templates");
         configuration.setDefaultEncoding("UTF-8");
         configuration.setTemplateExceptionHandler(TemplateExceptionHandler.RETHROW_HANDLER);

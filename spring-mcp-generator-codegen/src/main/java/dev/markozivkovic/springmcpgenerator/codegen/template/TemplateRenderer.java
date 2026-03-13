@@ -5,5 +5,5 @@ package dev.markozivkovic.springmcpgenerator.codegen.template;
  */
 public interface TemplateRenderer {
 
-    String render(String templateName, Object model);
+    String render(final String templateName, final Object model);
 }
