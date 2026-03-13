@@ -24,7 +24,8 @@ Spring MCP Generator uses a three-layer design:
   - mapping into canonical model
 - `spring-mcp-generator-codegen`
   - deterministic generation plan
-  - project skeleton rendering/writing
+  - FreeMarker-based template rendering (`src/main/resources/templates`)
+  - project skeleton rendering/writing via explicit template models
 - `spring-mcp-generator-maven-plugin`
   - `generate`, `validate`, `dry-run`
   - orchestration and Maven-facing UX
@@ -41,3 +42,9 @@ Spring MCP Generator uses a three-layer design:
 - advanced DX:
   - diff goal
   - merge-safe regeneration strategy
+
+## Template-first generation rule
+
+Generated text files should use FreeMarker `.ftl` templates by default.
+Keep business/mapping logic in Java and keep output layout in templates.
+Avoid adding new large inline text blocks (`.formatted`, `String.format`, manual concatenation) for generated files unless there is a strong technical reason.

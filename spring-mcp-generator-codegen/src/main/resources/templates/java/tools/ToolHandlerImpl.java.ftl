@@ -1,0 +1,42 @@
+package ${basePackage}.tools;
+
+import ${basePackage}.config.ToolRegistration;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Map;
+
+@Component
+public class ${tool.className} implements ToolHandler {
+
+    @Override
+    public ToolRegistration registration() {
+        return new ToolRegistration(
+                "${tool.toolName?j_string}",
+                "${tool.description?j_string}",
+                "${tool.httpMethod?j_string}",
+                "${tool.path?j_string}",
+                List.of(<#list tool.tags as tag>"${tag?j_string}"<#if tag_has_next>, </#if></#list>),
+                ${tool.requiresAuthentication?c},
+                ${tool.auditEnabled?c},
+                <#if tool.requestsPerMinute??>${tool.requestsPerMinute?c}<#else>null</#if>
+        );
+    }
+
+    @Override
+    public Map<String, Object> handle(Map<String, Object> input) {
+        // Input fields inferred from OpenAPI:
+<#if tool.inputFields?size == 0>
+        // - no explicit input fields mapped
+<#else>
+<#list tool.inputFields as field>
+        // - ${field.name} (${field.type}, source=${field.source}, required=${field.required?c})
+</#list>
+</#if>
+        // TODO implement MCP tool behavior and/or delegate to UpstreamApiClient.
+        return Map.of(
+                "status", "TODO",
+                "operationId", "${tool.operationId?j_string}"
+        );
+    }
+}

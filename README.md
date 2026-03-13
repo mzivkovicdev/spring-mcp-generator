@@ -15,6 +15,7 @@ Implemented in this repository:
 - OpenAPI-first input reader
 - canonical internal model decoupled from OpenAPI classes
 - deterministic Spring Boot skeleton generation
+- FreeMarker (`.ftl`) template-driven text file generation
 - Maven plugin goals: `generate`, `validate`, `dry-run`
 
 Not implemented yet:
@@ -29,6 +30,11 @@ Not implemented yet:
 - `spring-mcp-generator-codegen`: Spring Boot skeleton generation
 - `spring-mcp-generator-maven-plugin`: Maven plugin goals
 - `examples/minimal-order-api`: sample OpenAPI and optional generator config
+
+## Generation template policy
+
+Generated text-based output files (XML, YAML, Markdown, Java source, properties/config) are rendered from FreeMarker templates in `spring-mcp-generator-codegen/src/main/resources/templates`.
+Java generation code prepares explicit template models and file paths, while output text structure lives in `.ftl` templates.
 
 ## Quick start
 

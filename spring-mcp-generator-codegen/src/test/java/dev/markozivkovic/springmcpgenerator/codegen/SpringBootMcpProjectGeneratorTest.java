@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SpringBootMcpProjectGeneratorTest {
@@ -35,6 +36,12 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().equals("pom.xml")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().equals("README.md")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("tools/CreateOrderToolHandler.java")));
+        assertTrue(plannedFiles.stream()
+                .filter(f -> f.relativePath().equals("pom.xml"))
+                .findFirst()
+                .orElseThrow()
+                .content()
+                .contains("<artifactId>order-mcp-server</artifactId>"));
 
         generator.generate(spec, tempDir);
 
@@ -42,6 +49,15 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(Files.exists(tempDir.resolve("src/main/resources/application.yml")));
         assertTrue(Files.exists(tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/tools/CreateOrderToolHandler.java")));
+
+        String pom = Files.readString(tempDir.resolve("pom.xml"));
+        String toolHandler = Files.readString(
+                tempDir.resolve("src/main/java/dev/markozivkovic/generated/orders/tools/CreateOrderToolHandler.java"));
+
+        assertTrue(pom.contains("<name>Order MCP Server</name>"));
+        assertTrue(toolHandler.contains("class CreateOrderToolHandler"));
+        assertTrue(toolHandler.contains("operationId\", \"createOrder\""));
+        assertFalse(toolHandler.contains("${tool.toolName}"));
     }
 
     private GeneratorSpec sampleSpec() {
