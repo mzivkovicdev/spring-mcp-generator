@@ -17,6 +17,7 @@ Implemented in this repository:
 - deterministic Spring Boot skeleton generation
 - FreeMarker (`.ftl`) template-driven text file generation
 - Maven plugin goals: `generate`, `validate`, `dry-run`
+- end-to-end verification that generated projects can be built with Maven
 
 Not implemented yet:
 - scanning `@RestController` classes
@@ -70,6 +71,13 @@ mvn -pl spring-mcp-generator-maven-plugin -am \
   -DspringMcp.inputSpec="$(pwd)/examples/minimal-order-api/openapi.yaml"
 ```
 
+5. Build the generated Spring Boot project:
+
+```bash
+mvn -q -DskipTests package \
+  -f "$(pwd)/target/generated-mcp-server/pom.xml"
+```
+
 ## Plugin configuration example
 
 ```xml
@@ -95,3 +103,16 @@ See [`examples/minimal-order-api/mcp-generator.yaml`](examples/minimal-order-api
 - [`docs/architecture.md`](docs/architecture.md)
 - [`docs/configuration.md`](docs/configuration.md)
 - [`docs/roadmap.md`](docs/roadmap.md)
+
+## Working Generation (Current Meaning)
+
+For this stage, "working generation" means:
+- OpenAPI input is mapped into the canonical model
+- generator writes a coherent Spring Boot project skeleton
+- generated project passes a Maven build (`mvn package`)
+- generated app can be started as a Spring Boot skeleton (`mvn spring-boot:run`)
+
+Current runtime limitations are intentional:
+- generated handlers are stubs with TODO behavior
+- MCP policy metadata is generated structurally, not fully enforced yet
+- concrete MCP runtime adapter wiring is left as an extension point

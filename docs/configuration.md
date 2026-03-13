@@ -51,3 +51,22 @@ mcp:
 - Tool overrides present: only operations explicitly marked with `enabled: true` are generated
 - Unknown override `operationId`: validation error
 - Duplicate resulting tool names: validation error
+
+## Build generated project
+
+After running the `generate` goal, build generated output with Maven:
+
+```bash
+mvn -DskipTests package -f /path/to/generated-project/pom.xml
+```
+
+Run the generated Spring Boot skeleton:
+
+```bash
+mvn spring-boot:run -f /path/to/generated-project/pom.xml
+```
+
+Current generated runtime behavior is intentionally minimal:
+- tool handler classes are stubs
+- MCP runtime adapter wiring is left as an extension point
+- policy metadata is modeled/generated but not fully enforced

@@ -29,6 +29,17 @@ Spring MCP Generator uses a three-layer design:
 - `spring-mcp-generator-maven-plugin`
   - `generate`, `validate`, `dry-run`
   - orchestration and Maven-facing UX
+  - integration verification path for generated-project buildability
+
+## Buildable generated output
+
+The generated output is treated as a real Spring Boot project skeleton:
+- generated `pom.xml` has Spring Boot parent and required starter dependencies
+- generated Java classes are package/import consistent and compile together
+- generated project can be built with Maven (`mvn package`)
+- generated project can be started as a Spring Boot app skeleton (`mvn spring-boot:run`)
+
+Automated verification includes integration-style generation tests and generated-project Maven build checks.
 
 ## Extension points (intentionally left for later)
 
