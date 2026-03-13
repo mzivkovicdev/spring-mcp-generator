@@ -64,6 +64,8 @@ final class ControllerAnalysisReportWriter {
                 appendLine(builder, 5, "\"name\": \"" + escape(field.name()) + "\",");
                 appendLine(builder, 5, "\"type\": \"" + escape(field.type()) + "\",");
                 appendLine(builder, 5, "\"source\": \"" + escape(field.source()) + "\",");
+                appendLine(builder, 5, "\"itemType\": \"" + escape(field.itemType()) + "\",");
+                appendLine(builder, 5, "\"schemaRef\": \"" + escape(field.schemaRef()) + "\",");
                 appendLine(builder, 5, "\"required\": " + field.required());
                 appendLine(builder, 4, "}" + (lastField ? "" : ","));
             }

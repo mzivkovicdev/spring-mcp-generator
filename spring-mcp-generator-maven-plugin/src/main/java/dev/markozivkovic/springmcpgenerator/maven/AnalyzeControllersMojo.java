@@ -1,5 +1,6 @@
 package dev.markozivkovic.springmcpgenerator.maven;
 
+import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
 import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringControllerScanner;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
@@ -9,8 +10,11 @@ import org.apache.maven.plugins.annotations.Parameter;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Scans Spring MVC controllers and reports canonical mapping analysis.
@@ -75,10 +79,15 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
                     })
                     .forEach(operation -> {
                         if (operation.supported()) {
+                            String parameterSummary = formatInputParameters(operation.inputFields());
                             getLog().info(" [SUPPORTED] " + operation.httpMethod() + " " + operation.path()
-                                    + " -> " + operation.toolName() + " (" + operation.operationId() + ")");
+                                    + " -> " + operation.toolName() + " (" + operation.operationId() + ")"
+                                    + " | params: " + parameterSummary);
                         } else {
-                            getLog().warn(" [UNSUPPORTED] " + operation.controllerClass() + "#"
+                            String endpoint = operation.httpMethod() == null || operation.path() == null
+                                    ? ""
+                                    : operation.httpMethod() + " " + operation.path() + " ";
+                            getLog().warn(" [UNSUPPORTED] " + endpoint + operation.controllerClass() + "#"
                                     + methodName(operation.methodSignature()) + " -> " + operation.detail());
                         }
                     });
@@ -146,6 +155,17 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
             return signature;
         }
         return signature.substring(methodStart + 1, nameEnd);
+    }
+
+    private String formatInputParameters(List<SchemaField> inputFields) {
+        if (inputFields == null || inputFields.isEmpty()) {
+            return "none";
+        }
+        return inputFields.stream()
+                .sorted(Comparator.comparing(SchemaField::name))
+                .map(field -> field.name() + ":" + field.type()
+                        + "(" + (field.required() ? "required" : "optional") + ")")
+                .collect(Collectors.joining(", "));
     }
 
     private SpringControllerScanner.ControllerScanReport analyze(
