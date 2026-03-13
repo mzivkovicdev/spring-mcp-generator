@@ -48,9 +48,43 @@ mcp:
 ## Tool enablement rules (v1)
 
 - No tool overrides present: all valid OpenAPI operations are generated
-- Tool overrides present: only operations explicitly marked with `enabled: true` are generated
+- Tool overrides present: only listed operations are considered
+- For listed operations, `enabled` defaults to `true` when omitted
+- `enabled: false` explicitly disables a listed operation
 - Unknown override `operationId`: validation error
 - Duplicate resulting tool names: validation error
+
+## Tool naming rules (v1)
+
+- `exposedName` override has priority when provided
+- `exposedName` must match: `^[a-z][a-z0-9_]*$`
+- Without `exposedName`, tool name is derived from `operationId` using deterministic snake_case normalization
+  - example: `createOrder` -> `create_order`
+- Duplicate resulting tool names fail validation
+
+## Input mapping support (v1)
+
+Supported operation methods:
+- `GET`, `POST`, `PUT`, `PATCH`, `DELETE`
+
+Supported input parameter locations:
+- path parameters -> `path.<name>`
+- query parameters -> `query.<name>`
+- header parameters -> `header.<normalized_name>`
+
+Request body support:
+- only JSON content types are supported: `application/json` and `application/*+json`
+- top-level request body must be an object
+- nested object properties are flattened with dot notation (example: `metadata.channel`)
+- arrays of primitive items are supported (example type: `array<string>`)
+
+Unsupported shapes fail fast with clear errors:
+- `oneOf`, `anyOf`, `allOf`, `not`
+- non-JSON request body content types
+- arrays of objects
+- object schemas without explicit properties
+- unresolved `$ref` schemas
+- unsupported parameter locations (for example, `cookie`)
 
 ## Build generated project
 

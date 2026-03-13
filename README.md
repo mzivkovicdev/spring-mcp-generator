@@ -37,6 +37,18 @@ Not implemented yet:
 Generated text-based output files (XML, YAML, Markdown, Java source, properties/config) are rendered from FreeMarker templates in `spring-mcp-generator-codegen/src/main/resources/templates`.
 Java generation code prepares explicit template models and file paths, while output text structure lives in `.ftl` templates.
 
+## Mapping behavior (v1)
+
+- Tool naming is deterministic:
+  - `exposedName` override is used when provided
+  - otherwise `operationId` is normalized to snake_case
+- Input mapping includes:
+  - path params (`path.<name>`)
+  - query params (`query.<name>`)
+  - header params (`header.<normalized_name>`)
+  - JSON request body object fields (including nested flattening with dot notation)
+- Unsupported complex schema patterns fail fast with clear errors instead of silent partial generation.
+
 ## Quick start
 
 1. Build the generator:

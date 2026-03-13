@@ -34,22 +34,41 @@ class GeneratorExecutionEngineIntegrationTest {
                   title: Order API
                   version: 1.0.0
                 paths:
-                  /orders:
-                    post:
+                  /orders/{orderId}:
+                    put:
                       operationId: createOrder
-                      summary: Create order
+                      summary: Create order tool mapping
+                      parameters:
+                        - name: orderId
+                          in: path
+                          required: true
+                          schema:
+                            type: string
+                        - name: dryRun
+                          in: query
+                          schema:
+                            type: boolean
+                        - name: X-Request-Id
+                          in: header
+                          schema:
+                            type: string
                       requestBody:
                         required: true
                         content:
                           application/json:
                             schema:
                               type: object
+                              required: [customerId]
                               properties:
                                 customerId:
                                   type: string
+                                tags:
+                                  type: array
+                                  items:
+                                    type: string
                       responses:
-                        '201':
-                          description: Created
+                        '200':
+                          description: Updated
                           content:
                             application/json:
                               schema:
@@ -64,7 +83,7 @@ class GeneratorExecutionEngineIntegrationTest {
                   tools:
                     - operationId: createOrder
                       enabled: true
-                      exposedName: create_order
+                      exposedName: create_order_custom
                 """);
 
         GeneratorExecutionRequest request = new GeneratorExecutionRequest(
@@ -85,8 +104,17 @@ class GeneratorExecutionEngineIntegrationTest {
 
         assertTrue(Files.exists(output.resolve("pom.xml")));
         assertTrue(Files.exists(output.resolve("README.md")));
-        assertTrue(Files.exists(output.resolve(
-                "src/main/java/dev/markozivkovic/generated/orders/tools/CreateOrderToolHandler.java")));
+        Path handler = output.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/tools/CreateOrderCustomToolHandler.java");
+        assertTrue(Files.exists(handler));
+
+        String handlerContent = Files.readString(handler);
+        assertTrue(handlerContent.contains("\"create_order_custom\""));
+        assertTrue(handlerContent.contains("// - path.orderId (string, source=path, required=true)"));
+        assertTrue(handlerContent.contains("// - query.dryRun (boolean, source=query, required=false)"));
+        assertTrue(handlerContent.contains("// - header.x_request_id (string, source=header, required=false)"));
+        assertTrue(handlerContent.contains("// - customerId (string, source=requestBody, required=true)"));
+        assertTrue(handlerContent.contains("// - tags (array<string>, source=requestBody, required=false)"));
 
         int buildExitCode = runMavenBuild(output, tempDir.resolve("generated-m2"));
         assertEquals(0, buildExitCode, "Generated project build failed. See stderr/stdout in test logs.");
