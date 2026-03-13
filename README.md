@@ -59,6 +59,8 @@ Java generation code prepares explicit template models and file paths, while out
   - query params (`query.<name>`)
   - header params (`header.<normalized_name>`)
   - JSON request body object fields (including nested flattening with dot notation)
+  - request body arrays of object schemas (including `$ref` item schemas from local multi-file specs)
+  - nested request body `$ref` object schemas (flattened for object properties, preserved as array fields for object arrays)
 - Unsupported complex schema patterns fail fast with clear errors instead of silent partial generation.
 
 Spring MVC scanner + generation behavior:

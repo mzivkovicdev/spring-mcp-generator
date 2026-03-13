@@ -543,6 +543,57 @@ class GeneratorExecutionEngineIntegrationTest {
         assertTrue(clientContent.contains("new ParameterBinding(\"query.pageSize\", \"pageSize\", true)"));
     }
 
+    @Test
+    void validatesDryRunsGeneratesNestedRequestBodyOpenApiAndBuildsGeneratedProject() throws Exception {
+        Path fixtureRoot = tempDir.resolve("nested-product-api");
+        Path openApi = writeMultiFileProductApiFixture(fixtureRoot);
+        Path output = tempDir.resolve("generated-nested-product-server");
+
+        GeneratorExecutionRequest request = new GeneratorExecutionRequest(
+                openApi,
+                null,
+                output,
+                new GeneratorProjectSpec(
+                        "dev.markozivkovic",
+                        "nested-product-mcp-server",
+                        "0.1.0-SNAPSHOT",
+                        "dev.markozivkovic.generated.nestedproduct",
+                        "Nested Product MCP Server",
+                        "Generated from OpenAPI with nested request body refs"
+                )
+        );
+
+        GeneratorExecutionEngine engine = new GeneratorExecutionEngine();
+        assertEquals(1, engine.validate(request).mcpServerSpec().tools().size());
+
+        List<GenerationFile> dryRunFiles = engine.dryRun(request);
+        assertTrue(dryRunFiles.stream().anyMatch(file -> file.relativePath().equals("pom.xml")));
+        assertTrue(dryRunFiles.stream().anyMatch(file -> file.relativePath().endsWith("tools/ProductsPostToolHandler.java")));
+        assertTrue(dryRunFiles.stream().anyMatch(file -> file.relativePath().endsWith("client/UpstreamApiClient.java")));
+
+        engine.generate(request);
+
+        Path client = output.resolve(
+                "src/main/java/dev/markozivkovic/generated/nestedproduct/client/UpstreamApiClient.java");
+        Path handler = output.resolve(
+                "src/main/java/dev/markozivkovic/generated/nestedproduct/tools/ProductsPostToolHandler.java");
+        assertTrue(Files.exists(client));
+        assertTrue(Files.exists(handler));
+
+        String clientContent = Files.readString(client);
+        String handlerContent = Files.readString(handler);
+        assertTrue(clientContent.contains("new BodyField(\"details\", true)"));
+        assertTrue(clientContent.contains("new BodyField(\"users\", true)"));
+        assertTrue(clientContent.contains("new BodyField(\"profile.manufacturer.contact.email\", true)"));
+        assertTrue(handlerContent.contains("details (array<object>, source=requestBody, required=true, itemType=object"));
+        assertTrue(handlerContent.contains("users (array<object>, source=requestBody, required=true, itemType=object"));
+
+        writeGeneratedNestedRequestBodyRuntimeFlowTest(output, "dev.markozivkovic.generated.nestedproduct");
+
+        int buildExitCode = runMavenBuild(output, tempDir.resolve("generated-m2-nested-product"));
+        assertEquals(0, buildExitCode, "Nested request-body generated project build failed. See stderr/stdout in test logs.");
+    }
+
     private void writeGeneratedRuntimeFlowTest(Path generatedProject, String basePackage) throws Exception {
         String packagePath = basePackage.replace('.', '/');
         Path testFile = generatedProject.resolve(
@@ -743,6 +794,222 @@ class GeneratorExecutionEngineIntegrationTest {
                 """);
 
         return openApi;
+    }
+
+    private Path writeMultiFileProductApiFixture(Path rootDir) throws Exception {
+        Path schemaDir = rootDir.resolve("schemas");
+        Files.createDirectories(schemaDir);
+
+        Path openApi = rootDir.resolve("product-api.yaml");
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: Product API
+                  version: 1.0.0
+                paths:
+                  /products:
+                    post:
+                      operationId: productsPost
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              $ref: './schemas/productCreatePayload.yaml'
+                      responses:
+                        '201':
+                          description: Created
+                          content:
+                            application/json:
+                              schema:
+                                type: object
+                """);
+
+        Files.writeString(schemaDir.resolve("productCreatePayload.yaml"), """
+                type: object
+                required: [name, price, users, details, profile, status]
+                properties:
+                  name:
+                    type: string
+                  price:
+                    type: integer
+                  users:
+                    type: array
+                    items:
+                      $ref: './userInput.yaml'
+                  details:
+                    type: array
+                    items:
+                      $ref: './productDetailsPayload.yaml'
+                  profile:
+                    $ref: './profilePayload.yaml'
+                  status:
+                    type: string
+                    enum: [ACTIVE, DISABLED]
+                """);
+
+        Files.writeString(schemaDir.resolve("userInput.yaml"), """
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    type: string
+                  role:
+                    type: string
+                """);
+
+        Files.writeString(schemaDir.resolve("productDetailsPayload.yaml"), """
+                type: object
+                properties:
+                  description:
+                    type: string
+                  weight:
+                    type: number
+                  option:
+                    type: string
+                """);
+
+        Files.writeString(schemaDir.resolve("profilePayload.yaml"), """
+                type: object
+                required: [manufacturer]
+                properties:
+                  manufacturer:
+                    $ref: './manufacturerPayload.yaml'
+                """);
+
+        Files.writeString(schemaDir.resolve("manufacturerPayload.yaml"), """
+                type: object
+                required: [contact]
+                properties:
+                  name:
+                    type: string
+                  contact:
+                    $ref: './contactPayload.yaml'
+                """);
+
+        Files.writeString(schemaDir.resolve("contactPayload.yaml"), """
+                type: object
+                required: [email]
+                properties:
+                  email:
+                    type: string
+                """);
+
+        return openApi;
+    }
+
+    private void writeGeneratedNestedRequestBodyRuntimeFlowTest(Path generatedProject, String basePackage) throws Exception {
+        String packagePath = basePackage.replace('.', '/');
+        Path testFile = generatedProject.resolve(
+                "src/test/java/" + packagePath + "/runtime/GeneratedNestedRequestBodyRuntimeFlowTest.java");
+        Files.createDirectories(testFile.getParent());
+
+        Files.writeString(testFile, """
+                package %1$s.runtime;
+
+                import %1$s.client.UpstreamApiClient;
+                import %1$s.config.UpstreamApiProperties;
+                import %1$s.governance.DefaultToolAuthorizer;
+                import %1$s.governance.InMemoryToolRateLimiter;
+                import %1$s.governance.LoggingToolAuditHook;
+                import %1$s.governance.ToolInvocationGovernance;
+                import %1$s.tools.ProductsPostToolHandler;
+                import com.sun.net.httpserver.HttpServer;
+                import org.junit.jupiter.api.AfterEach;
+                import org.junit.jupiter.api.BeforeEach;
+                import org.junit.jupiter.api.Test;
+                import org.springframework.web.client.RestClient;
+
+                import java.io.OutputStream;
+                import java.net.InetSocketAddress;
+                import java.nio.charset.StandardCharsets;
+                import java.util.List;
+                import java.util.Map;
+                import java.util.concurrent.atomic.AtomicReference;
+
+                import static org.junit.jupiter.api.Assertions.assertEquals;
+                import static org.junit.jupiter.api.Assertions.assertNotNull;
+                import static org.junit.jupiter.api.Assertions.assertTrue;
+
+                class GeneratedNestedRequestBodyRuntimeFlowTest {
+
+                    private final AtomicReference<CapturedRequest> lastRequest = new AtomicReference<>();
+                    private HttpServer server;
+                    private UpstreamApiClient client;
+                    private ToolInvocationGovernance governance;
+
+                    @BeforeEach
+                    void setUp() throws Exception {
+                        server = HttpServer.create(new InetSocketAddress(0), 0);
+                        server.createContext("/", exchange -> {
+                            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                            lastRequest.set(new CapturedRequest(
+                                    exchange.getRequestMethod(),
+                                    exchange.getRequestURI().toString(),
+                                    body
+                            ));
+
+                            byte[] response = "{\\"status\\":\\"created\\"}".getBytes(StandardCharsets.UTF_8);
+                            exchange.getResponseHeaders().set("Content-Type", "application/json");
+                            exchange.sendResponseHeaders(201, response.length);
+                            try (OutputStream outputStream = exchange.getResponseBody()) {
+                                outputStream.write(response);
+                            }
+                        });
+                        server.start();
+
+                        UpstreamApiProperties properties = new UpstreamApiProperties();
+                        properties.setBaseUrl("http://localhost:" + server.getAddress().getPort());
+                        properties.setConnectTimeoutMs(1000);
+                        properties.setReadTimeoutMs(3000);
+                        client = new UpstreamApiClient(RestClient.builder(), properties);
+                        governance = new ToolInvocationGovernance(
+                                new DefaultToolAuthorizer(),
+                                new InMemoryToolRateLimiter(),
+                                new LoggingToolAuditHook()
+                        );
+                    }
+
+                    @AfterEach
+                    void tearDown() {
+                        if (server != null) {
+                            server.stop(0);
+                        }
+                    }
+
+                    @Test
+                    void nestedRequestBodyInputsAreDelegatedAsJsonObjectAndArrays() {
+                        ProductsPostToolHandler handler = new ProductsPostToolHandler(client, governance);
+
+                        Map<String, Object> result = handler.handle(Map.of(
+                                "name", "Keyboard",
+                                "price", 79,
+                                "users", List.of(Map.of("id", "u-1", "role", "owner")),
+                                "details", List.of(Map.of("description", "compact", "weight", 0.7, "option", "A")),
+                                "profile.manufacturer.name", "ACME",
+                                "profile.manufacturer.contact.email", "ops@acme.test",
+                                "status", "ACTIVE"
+                        ));
+
+                        CapturedRequest request = lastRequest.get();
+                        assertNotNull(request);
+                        assertEquals("POST", request.method());
+                        assertEquals("/products", request.pathAndQuery());
+                        assertTrue(request.body().contains("\\"name\\":\\"Keyboard\\""));
+                        assertTrue(request.body().contains("\\"users\\":["));
+                        assertTrue(request.body().contains("\\"id\\":\\"u-1\\""));
+                        assertTrue(request.body().contains("\\"details\\":["));
+                        assertTrue(request.body().contains("\\"description\\":\\"compact\\""));
+                        assertTrue(request.body().contains("\\"profile\\":"));
+                        assertTrue(request.body().contains("\\"manufacturer\\":"));
+                        assertTrue(request.body().contains("\\"email\\":\\"ops@acme.test\\""));
+                        assertEquals("created", result.get("status"));
+                    }
+
+                    private record CapturedRequest(String method, String pathAndQuery, String body) {
+                    }
+                }
+                """.formatted(basePackage));
     }
 
     private void writeGeneratedCrudRuntimeFlowTest(Path generatedProject, String basePackage) throws Exception {

@@ -297,7 +297,12 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
     private InputFieldTemplateModel toInputFieldTemplateModel(final SchemaField field) {
         
         return new InputFieldTemplateModel(
-                field.name(), field.type(), field.source(), field.required()
+                field.name(),
+                field.type(),
+                field.source(),
+                field.required(),
+                field.itemType(),
+                field.schemaRef()
         );
     }
 
@@ -437,7 +442,14 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
     ) {
     }
 
-    public record InputFieldTemplateModel(String name, String type, String source, boolean required) {
+    public record InputFieldTemplateModel(
+            String name,
+            String type,
+            String source,
+            boolean required,
+            String itemType,
+            String schemaRef
+    ) {
     }
 
     public record ClientParameterTemplateModel(String inputName, String parameterName, boolean required) {

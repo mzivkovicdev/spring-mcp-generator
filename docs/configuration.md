@@ -108,11 +108,19 @@ Request body support:
 - top-level request body must be an object
 - nested object properties are flattened with dot notation (example: `metadata.channel`)
 - arrays of primitive items are supported (example type: `array<string>`)
+- arrays of object items are supported (example type: `array<object>`)
+- array item schemas can be referenced with `$ref` (including local multi-file specs)
+- nested object `$ref` schemas inside request bodies are supported
+- canonical input fields preserve:
+  - flattened field path (`name`)
+  - required/optional flag
+  - resolved field `type`
+  - `itemType` for arrays
+  - `schemaRef` when the schema originated from a named/reference schema
 
 Unsupported shapes fail fast with clear errors:
 - `oneOf`, `anyOf`, `allOf`, `not`
 - non-JSON request body content types
-- arrays of objects
 - object schemas without explicit properties
 - unresolved `$ref` schemas
 - unsupported parameter locations (for example, `cookie`)

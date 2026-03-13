@@ -82,7 +82,7 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
     private OpenAPI parseOpenApi(Path input) {
         ParseOptions options = new ParseOptions();
         options.setResolve(true);
-        options.setResolveFully(true);
+        options.setResolveFully(false);
 
         Path normalizedInput = input.toAbsolutePath().normalize();
         String parserLocation = normalizedInput.toUri().toString();
@@ -133,6 +133,7 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
 
     private List<ToolDefinition> mapTools(OpenAPI openApi, GeneratorOverrides overrides) {
         Map<String, OperationRef> operations = collectOperations(openApi);
+        Map<String, Schema<?>> componentSchemas = extractComponentSchemas(openApi);
         TOOL_OVERRIDE_APPLIER.validateOverrideReferences(operations.keySet(), overrides);
 
         List<ToolDefinition> baseTools = new ArrayList<>();
@@ -147,8 +148,8 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
                     operationRef.path(),
                     true,
                     normalizeTags(operation.getTags()),
-                    buildInputSchema(operationRef),
-                    buildOutputSchema(operationRef),
+                    buildInputSchema(operationRef, componentSchemas),
+                    buildOutputSchema(operationRef, componentSchemas),
                     ExposurePolicy.defaultPolicy(),
                     null,
                     null,
@@ -157,6 +158,21 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
             baseTools.add(baseTool);
         }
         return TOOL_OVERRIDE_APPLIER.apply(baseTools, overrides);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Schema<?>> extractComponentSchemas(OpenAPI openApi) {
+        if (openApi.getComponents() == null || openApi.getComponents().getSchemas() == null) {
+            return Map.of();
+        }
+
+        Map<String, Schema<?>> schemas = new LinkedHashMap<>();
+        openApi.getComponents().getSchemas().forEach((name, schema) -> {
+            if (name != null && schema != null) {
+                schemas.put(name, (Schema<?>) schema);
+            }
+        });
+        return schemas;
     }
 
     private Map<String, OperationRef> collectOperations(OpenAPI openApi) {
@@ -256,7 +272,7 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
         return normalized;
     }
 
-    private InputSchema buildInputSchema(OperationRef operationRef) {
+    private InputSchema buildInputSchema(OperationRef operationRef, Map<String, Schema<?>> componentSchemas) {
         List<SchemaField> fields = new ArrayList<>();
         Set<String> usedNames = new LinkedHashSet<>();
 
@@ -290,21 +306,31 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
                     schema,
                     "parameter '" + parameter.getName() + "' in operation " + operationRef.operation().getOperationId(),
                     false,
-                    false
+                    false,
+                    componentSchemas
             );
+            String itemType = extractArrayItemType(schemaType);
+            String schemaRef = resolveSchemaRefName(schema, schemaType);
             boolean required = "path".equals(location) || Boolean.TRUE.equals(parameter.getRequired());
-            String description = appendSchemaFormat(safe(parameter.getDescription()), safe(schema.getFormat()));
+            Schema<?> resolvedParameterSchema = resolveSchemaReferenceSchema(
+                    schema,
+                    componentSchemas,
+                    "parameter '" + parameter.getName() + "' in operation " + operationRef.operation().getOperationId()
+            );
+            String description = appendSchemaFormat(safe(parameter.getDescription()), safe(resolvedParameterSchema.getFormat()));
 
             fields.add(new SchemaField(
                     fieldName,
                     schemaType,
                     required,
                     description,
-                    location
+                    location,
+                    itemType,
+                    schemaRef
             ));
         }
 
-        addRequestBodyFields(operationRef, fields, usedNames);
+        addRequestBodyFields(operationRef, fields, usedNames, componentSchemas);
 
         fields.sort(Comparator
                 .comparing((SchemaField f) -> sourceSortOrder(f.source()))
@@ -313,7 +339,12 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
         return new InputSchema(fields);
     }
 
-    private void addRequestBodyFields(OperationRef operationRef, List<SchemaField> fields, Set<String> usedNames) {
+    private void addRequestBodyFields(
+            OperationRef operationRef,
+            List<SchemaField> fields,
+            Set<String> usedNames,
+            Map<String, Schema<?>> componentSchemas
+    ) {
         RequestBody requestBody = operationRef.operation().getRequestBody();
         if (requestBody == null) {
             return;
@@ -328,7 +359,7 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
 
         Schema<?> bodySchema = mediaTypeEntry.getValue().getSchema();
         String bodyType = resolveSchemaType(bodySchema,
-                "requestBody in operation " + operationRef.operation().getOperationId(), true, false);
+                "requestBody in operation " + operationRef.operation().getOperationId(), true, false, componentSchemas);
         if (!"object".equals(bodyType)) {
             throw new GeneratorValidationException("Operation " + operationRef.operation().getOperationId()
                     + " has unsupported requestBody schema type: " + bodyType
@@ -343,7 +374,8 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
                 bodySchema,
                 bodyRequired,
                 fields,
-                usedNames
+                usedNames,
+                componentSchemas
         );
     }
 
@@ -354,26 +386,33 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
             Schema<?> schema,
             boolean parentRequired,
             List<SchemaField> fields,
-            Set<String> usedNames
+            Set<String> usedNames,
+            Map<String, Schema<?>> componentSchemas
     ) {
         if (schema == null) {
             throw new GeneratorValidationException("Operation " + operationId + " has null object schema at: " + prefix);
         }
-        validateUnsupportedSchemaCompositions(schema, "requestBody field '" + (prefix.isBlank() ? "$" : prefix)
+        Schema<?> resolvedSchema = resolveSchemaReferenceSchema(
+                schema,
+                componentSchemas,
+                "requestBody field '" + (prefix.isBlank() ? "$" : prefix) + "' in operation " + operationId
+        );
+
+        validateUnsupportedSchemaCompositions(resolvedSchema, "requestBody field '" + (prefix.isBlank() ? "$" : prefix)
                 + "' in operation " + operationId);
 
-        if (schema.getAdditionalProperties() != null) {
+        if (resolvedSchema.getAdditionalProperties() != null) {
             throw new GeneratorValidationException("Operation " + operationId + " uses additionalProperties at '"
                     + (prefix.isBlank() ? "$" : prefix) + "', which is not supported in v1.");
         }
 
-        Map<String, Schema<?>> properties = extractProperties(schema);
+        Map<String, Schema<?>> properties = extractProperties(resolvedSchema);
         if (properties.isEmpty()) {
             throw new GeneratorValidationException("Operation " + operationId + " has object schema at '"
                     + (prefix.isBlank() ? "$" : prefix) + "' without properties, which is unsupported in v1.");
         }
 
-        Set<String> requiredChildren = new HashSet<>(schema.getRequired() == null ? List.of() : schema.getRequired());
+        Set<String> requiredChildren = new HashSet<>(resolvedSchema.getRequired() == null ? List.of() : resolvedSchema.getRequired());
 
         for (Map.Entry<String, Schema<?>> entry : properties.entrySet()) {
             String propertyName = entry.getKey();
@@ -385,13 +424,17 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
                     propertySchema,
                     "requestBody field '" + fieldName + "' in operation " + operationId,
                     true,
-                    false
+                    true,
+                    componentSchemas
             );
 
             if ("object".equals(schemaType)) {
-                flattenObjectSchema(operationId, source, fieldName, propertySchema, required, fields, usedNames);
+                flattenObjectSchema(operationId, source, fieldName, propertySchema, required, fields, usedNames, componentSchemas);
                 continue;
             }
+
+            String itemType = extractArrayItemType(schemaType);
+            String schemaRef = resolveSchemaRefName(propertySchema, schemaType);
 
             if (!usedNames.add(fieldName)) {
                 throw new GeneratorValidationException("Duplicate input field name for operationId "
@@ -403,12 +446,14 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
                     schemaType,
                     required,
                     safe(propertySchema.getDescription()),
-                    source
+                    source,
+                    itemType,
+                    schemaRef
             ));
         }
     }
 
-    private OutputSchema buildOutputSchema(OperationRef operationRef) {
+    private OutputSchema buildOutputSchema(OperationRef operationRef, Map<String, Schema<?>> componentSchemas) {
         Operation operation = operationRef.operation();
         if (operation.getResponses() == null || operation.getResponses().isEmpty()) {
             return new OutputSchema("application/json", "object", "No response schema declared");
@@ -432,7 +477,7 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
                     String schemaType = schema == null
                             ? "object"
                             : resolveSchemaType(schema,
-                            "response schema in operation " + operation.getOperationId(), true, true);
+                            "response schema in operation " + operation.getOperationId(), true, true, componentSchemas);
                     String description = safe(schema == null ? entry.getValue().getDescription() : schema.getDescription());
                     return new OutputSchema(contentType, schemaType, description);
                 })
@@ -473,20 +518,27 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
                 .orElse(null);
     }
 
-    private String resolveSchemaType(Schema<?> schema, String context, boolean allowObject, boolean allowArrayOfObject) {
+    private String resolveSchemaType(
+            Schema<?> schema,
+            String context,
+            boolean allowObject,
+            boolean allowArrayOfObject,
+            Map<String, Schema<?>> componentSchemas
+    ) {
         if (schema == null) {
             throw new GeneratorValidationException("Schema missing for " + context + ".");
         }
 
-        validateUnsupportedSchemaCompositions(schema, context);
+        Schema<?> resolvedSchema = resolveSchemaReferenceSchema(schema, componentSchemas, context);
+        validateUnsupportedSchemaCompositions(resolvedSchema, context);
 
-        String type = safe(schema.getType()).toLowerCase(Locale.ROOT);
+        String type = safe(resolvedSchema.getType()).toLowerCase(Locale.ROOT);
         if (type.isBlank()) {
             type = null;
         }
 
-        if (type == null && schema.getTypes() != null && !schema.getTypes().isEmpty()) {
-            Set<String> resolvedTypes = schema.getTypes().stream()
+        if (type == null && resolvedSchema.getTypes() != null && !resolvedSchema.getTypes().isEmpty()) {
+            Set<String> resolvedTypes = resolvedSchema.getTypes().stream()
                     .filter(Objects::nonNull)
                     .map(value -> value.trim().toLowerCase(Locale.ROOT))
                     .filter(value -> !value.isBlank())
@@ -502,20 +554,26 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
             }
         }
 
-        if (type == null && schema.getProperties() != null && !schema.getProperties().isEmpty()) {
+        if (type == null && resolvedSchema.getProperties() != null && !resolvedSchema.getProperties().isEmpty()) {
             type = "object";
         }
 
-        if (type == null && schema.get$ref() != null) {
+        if (type == null && resolvedSchema.get$ref() != null) {
             throw new GeneratorValidationException("Unresolved $ref schema is unsupported for " + context + ".");
         }
 
         if ("array".equals(type)) {
-            Schema<?> items = schema.getItems();
+            Schema<?> items = resolvedSchema.getItems();
             if (items == null) {
                 throw new GeneratorValidationException("Array schema without items is unsupported for " + context + ".");
             }
-            String itemType = resolveSchemaType(items, context + " item", allowArrayOfObject, allowArrayOfObject);
+            String itemType = resolveSchemaType(
+                    items,
+                    context + " item",
+                    allowArrayOfObject,
+                    allowArrayOfObject,
+                    componentSchemas
+            );
             if ("object".equals(itemType)) {
                 if (!allowArrayOfObject) {
                     throw new GeneratorValidationException("Arrays of object are unsupported for " + context + " in v1.");
@@ -550,6 +608,110 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
             return "format: " + format;
         }
         return description + " (format: " + format + ")";
+    }
+
+    private String extractArrayItemType(String schemaType) {
+        if (schemaType == null) {
+            return "";
+        }
+        if (!schemaType.startsWith("array<") || !schemaType.endsWith(">")) {
+            return "";
+        }
+        return schemaType.substring("array<".length(), schemaType.length() - 1);
+    }
+
+    private String resolveSchemaRefName(Schema<?> schema, String schemaType) {
+        if (schema == null) {
+            return "";
+        }
+
+        if (schemaType != null && schemaType.startsWith("array<")) {
+            return normalizeSchemaReference(schema.getItems());
+        }
+        return normalizeSchemaReference(schema);
+    }
+
+    private String normalizeSchemaReference(Schema<?> schema) {
+        if (schema == null) {
+            return "";
+        }
+
+        String ref = safe(schema.get$ref());
+        if (!ref.isBlank()) {
+            return normalizeReferenceText(ref);
+        }
+
+        String title = safe(schema.getTitle());
+        if (!title.isBlank()) {
+            return title;
+        }
+
+        String name = safe(schema.getName());
+        if (!name.isBlank()) {
+            return name;
+        }
+
+        return "";
+    }
+
+    private String normalizeReferenceText(String rawReference) {
+        String reference = safe(rawReference);
+        if (reference.isBlank()) {
+            return "";
+        }
+
+        int hashIndex = reference.indexOf('#');
+        String fragment = hashIndex >= 0 ? reference.substring(hashIndex + 1) : "";
+        if (!fragment.isBlank()) {
+            String normalizedFragment = fragment.startsWith("/") ? fragment.substring(1) : fragment;
+            if (!normalizedFragment.isBlank()) {
+                int slashIndex = normalizedFragment.lastIndexOf('/');
+                return slashIndex >= 0 ? normalizedFragment.substring(slashIndex + 1) : normalizedFragment;
+            }
+        }
+
+        int slashIndex = reference.lastIndexOf('/');
+        String leaf = slashIndex >= 0 ? reference.substring(slashIndex + 1) : reference;
+        return leaf.replaceAll("(?i)\\.ya?ml$", "");
+    }
+
+    private Schema<?> resolveSchemaReferenceSchema(
+            Schema<?> schema,
+            Map<String, Schema<?>> componentSchemas,
+            String context
+    ) {
+        Schema<?> current = schema;
+        Set<String> visitedReferences = new LinkedHashSet<>();
+
+        while (current != null && current.get$ref() != null && !current.get$ref().isBlank()) {
+            String reference = safe(current.get$ref());
+            if (!visitedReferences.add(reference)) {
+                throw new GeneratorValidationException("Circular $ref schema is unsupported for " + context
+                        + ": " + reference);
+            }
+
+            String schemaKey = extractSchemaKeyFromRef(reference);
+            Schema<?> referencedSchema = componentSchemas.get(schemaKey);
+            if (referencedSchema == null) {
+                throw new GeneratorValidationException("Unresolved $ref schema '" + reference + "' for " + context + ".");
+            }
+            current = referencedSchema;
+        }
+
+        if (current == null) {
+            throw new GeneratorValidationException("Schema missing for " + context + ".");
+        }
+
+        return current;
+    }
+
+    private String extractSchemaKeyFromRef(String reference) {
+        String normalized = safe(reference);
+        if (normalized.isBlank()) {
+            return normalized;
+        }
+        int slashIndex = normalized.lastIndexOf('/');
+        return slashIndex >= 0 ? normalized.substring(slashIndex + 1) : normalized;
     }
 
     private void validateUnsupportedSchemaCompositions(Schema<?> schema, String context) {

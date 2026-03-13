@@ -222,6 +222,123 @@ class OpenApiCanonicalModelReaderTest {
     }
 
     @Test
+    void mapsRequestBodyWithNestedObjectFieldsAndArrayOfReferencedObjects() throws Exception {
+        Path openApi = tempDir.resolve("product-openapi.yaml");
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: Product API
+                  version: 1.0.0
+                paths:
+                  /products:
+                    post:
+                      operationId: productsPost
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              $ref: '#/components/schemas/ProductCreatePayload'
+                      responses:
+                        '201':
+                          description: Created
+                          content:
+                            application/json:
+                              schema:
+                                type: object
+                components:
+                  schemas:
+                    ProductCreatePayload:
+                      type: object
+                      required: [name, price, users, details, metadata]
+                      properties:
+                        name:
+                          type: string
+                        price:
+                          type: integer
+                        users:
+                          type: array
+                          items:
+                            $ref: '#/components/schemas/UserInput'
+                        details:
+                          type: array
+                          items:
+                            $ref: '#/components/schemas/ProductDetailsPayload'
+                        metadata:
+                          type: object
+                          required: [channel]
+                          properties:
+                            channel:
+                              type: string
+                            attributes:
+                              type: object
+                              properties:
+                                color:
+                                  type: string
+                        status:
+                          type: string
+                          enum: [ACTIVE, INACTIVE]
+                    UserInput:
+                      type: object
+                      required: [id]
+                      properties:
+                        id:
+                          type: string
+                        role:
+                          type: string
+                    ProductDetailsPayload:
+                      type: object
+                      properties:
+                        description:
+                          type: string
+                        weight:
+                          type: number
+                        option:
+                          type: string
+                """);
+
+        GeneratorSpec spec = new OpenApiCanonicalModelReader().read(openApi, null, defaults());
+
+        ToolDefinition tool = spec.mcpServerSpec().tools().get(0);
+        Map<String, SchemaField> fields = tool.inputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+
+        assertEquals(7, fields.size());
+        assertEquals("string", fields.get("name").type());
+        assertEquals("integer", fields.get("price").type());
+        assertEquals("array<object>", fields.get("users").type());
+        assertEquals("object", fields.get("users").itemType());
+        assertEquals("UserInput", fields.get("users").schemaRef());
+        assertEquals("array<object>", fields.get("details").type());
+        assertEquals("object", fields.get("details").itemType());
+        assertEquals("ProductDetailsPayload", fields.get("details").schemaRef());
+        assertTrue(fields.get("metadata.channel").required());
+        assertTrue(!fields.get("metadata.attributes.color").required());
+        assertEquals("string", fields.get("status").type());
+    }
+
+    @Test
+    void mapsRequestBodyWithNestedExternalRefsAndArrayOfObjectRefs() throws Exception {
+        Path openApi = writeMultiFileProductApi(tempDir.resolve("multifile-product-api"));
+
+        GeneratorSpec spec = new OpenApiCanonicalModelReader().read(openApi, null, defaults());
+
+        ToolDefinition tool = spec.mcpServerSpec().tools().get(0);
+        assertEquals("productsPost", tool.operationId());
+
+        Map<String, SchemaField> fields = tool.inputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+
+        assertEquals("array<object>", fields.get("details").type());
+        assertEquals("object", fields.get("details").itemType());
+        assertTrue(!fields.get("details").schemaRef().isBlank());
+        assertEquals("array<object>", fields.get("users").type());
+        assertEquals("object", fields.get("users").itemType());
+        assertTrue(!fields.get("users").schemaRef().isBlank());
+        assertEquals("string", fields.get("profile.manufacturer.contact.email").type());
+    }
+
+    @Test
     void mapsInlineOpenApi31QueryParametersIncludingRequiredIntegers() throws Exception {
         Path openApi = tempDir.resolve("openapi-31-query.yaml");
         Files.writeString(openApi, """
@@ -592,6 +709,104 @@ class OpenApiCanonicalModelReaderTest {
                 """);
 
         return rootDir.resolve("user-api.yaml");
+    }
+
+    private Path writeMultiFileProductApi(Path rootDir) throws Exception {
+        Path schemaDir = rootDir.resolve("schemas");
+        Files.createDirectories(schemaDir);
+
+        Files.writeString(rootDir.resolve("product-api.yaml"), """
+                openapi: 3.0.3
+                info:
+                  title: Product API
+                  version: 1.0.0
+                paths:
+                  /products:
+                    post:
+                      operationId: productsPost
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              $ref: './schemas/productCreatePayload.yaml'
+                      responses:
+                        '201':
+                          description: Created
+                          content:
+                            application/json:
+                              schema:
+                                type: object
+                """);
+
+        Files.writeString(schemaDir.resolve("productCreatePayload.yaml"), """
+                type: object
+                required: [name, price, users, details, profile]
+                properties:
+                  name:
+                    type: string
+                  price:
+                    type: integer
+                  users:
+                    type: array
+                    items:
+                      $ref: './userInput.yaml'
+                  details:
+                    type: array
+                    items:
+                      $ref: './productDetailsPayload.yaml'
+                  profile:
+                    $ref: './productProfilePayload.yaml'
+                """);
+
+        Files.writeString(schemaDir.resolve("userInput.yaml"), """
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    type: string
+                  role:
+                    type: string
+                """);
+
+        Files.writeString(schemaDir.resolve("productDetailsPayload.yaml"), """
+                type: object
+                properties:
+                  description:
+                    type: string
+                  weight:
+                    type: number
+                  option:
+                    type: string
+                """);
+
+        Files.writeString(schemaDir.resolve("productProfilePayload.yaml"), """
+                type: object
+                required: [manufacturer]
+                properties:
+                  manufacturer:
+                    $ref: './manufacturerPayload.yaml'
+                """);
+
+        Files.writeString(schemaDir.resolve("manufacturerPayload.yaml"), """
+                type: object
+                required: [id, contact]
+                properties:
+                  id:
+                    type: string
+                  contact:
+                    $ref: './contactPayload.yaml'
+                """);
+
+        Files.writeString(schemaDir.resolve("contactPayload.yaml"), """
+                type: object
+                required: [email]
+                properties:
+                  email:
+                    type: string
+                """);
+
+        return rootDir.resolve("product-api.yaml");
     }
 
     private void assertMultiFileUserApiMapping(GeneratorSpec spec) {

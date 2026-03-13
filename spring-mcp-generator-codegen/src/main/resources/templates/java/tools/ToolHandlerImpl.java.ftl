@@ -48,7 +48,7 @@ public class ${tool.className} implements ToolHandler {
         // - no explicit input fields mapped
 <#else>
 <#list tool.inputFields as field>
-        // - ${field.name} (${field.type}, source=${field.source}, required=${field.required?c})
+        // - ${field.name} (${field.type}, source=${field.source}, required=${field.required?c}<#if field.itemType?has_content>, itemType=${field.itemType}</#if><#if field.schemaRef?has_content>, schemaRef=${field.schemaRef}</#if>)
 </#list>
 </#if>
         try {
