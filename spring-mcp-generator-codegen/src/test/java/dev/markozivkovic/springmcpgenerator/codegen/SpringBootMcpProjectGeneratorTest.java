@@ -1,5 +1,15 @@
 package dev.markozivkovic.springmcpgenerator.codegen;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
 import dev.markozivkovic.springmcpgenerator.core.api.GenerationFile;
 import dev.markozivkovic.springmcpgenerator.core.model.AuditPolicy;
 import dev.markozivkovic.springmcpgenerator.core.model.ExposurePolicy;
@@ -13,15 +23,6 @@ import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
 import dev.markozivkovic.springmcpgenerator.core.model.SecurityPolicy;
 import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
 import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SpringBootMcpProjectGeneratorTest {
 
@@ -30,10 +31,11 @@ class SpringBootMcpProjectGeneratorTest {
 
     @Test
     void generatesClientHandlersAndConfigurationForCrudOperations() throws Exception {
-        GeneratorSpec spec = specWithCrudTools();
-        SpringBootMcpProjectGenerator generator = new SpringBootMcpProjectGenerator();
+        
+        final GeneratorSpec spec = specWithCrudTools();
+        final SpringBootMcpProjectGenerator generator = new SpringBootMcpProjectGenerator();
 
-        List<GenerationFile> plannedFiles = generator.plan(spec);
+        final List<GenerationFile> plannedFiles = generator.plan(spec);
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().equals("pom.xml")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().equals("README.md")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("client/UpstreamApiClient.java")));
@@ -48,28 +50,28 @@ class SpringBootMcpProjectGeneratorTest {
 
         generator.generate(spec, tempDir);
 
-        Path client = tempDir.resolve("src/main/java/dev/markozivkovic/generated/orders/client/UpstreamApiClient.java");
-        Path createHandler = tempDir.resolve(
+        final Path client = tempDir.resolve("src/main/java/dev/markozivkovic/generated/orders/client/UpstreamApiClient.java");
+        final Path createHandler = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/tools/CreateOrderToolHandler.java");
-        Path listHandler = tempDir.resolve(
+        final Path listHandler = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/tools/ListOrdersToolHandler.java");
-        Path updateHandler = tempDir.resolve(
+        final Path updateHandler = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/tools/UpdateOrderToolHandler.java");
-        Path deleteHandler = tempDir.resolve(
+        final Path deleteHandler = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/tools/DeleteOrderToolHandler.java");
-        Path toolRegistration = tempDir.resolve(
+        final Path toolRegistration = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/config/ToolRegistration.java");
-        Path governance = tempDir.resolve(
+        final Path governance = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/governance/ToolInvocationGovernance.java");
-        Path authorizer = tempDir.resolve(
+        final Path authorizer = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/governance/DefaultToolAuthorizer.java");
-        Path auditHook = tempDir.resolve(
+        final Path auditHook = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/governance/LoggingToolAuditHook.java");
-        Path rateLimiter = tempDir.resolve(
+        final Path rateLimiter = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/governance/InMemoryToolRateLimiter.java");
-        Path mcpConfig = tempDir.resolve(
+        final Path mcpConfig = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/config/McpServerConfiguration.java");
-        Path appConfig = tempDir.resolve("src/main/resources/application.yml");
+        final Path appConfig = tempDir.resolve("src/main/resources/application.yml");
 
         assertTrue(Files.exists(client));
         assertTrue(Files.exists(createHandler));
@@ -84,18 +86,18 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(Files.exists(mcpConfig));
         assertTrue(Files.exists(appConfig));
 
-        String clientContent = Files.readString(client);
-        String createHandlerContent = Files.readString(createHandler);
-        String listHandlerContent = Files.readString(listHandler);
-        String updateHandlerContent = Files.readString(updateHandler);
-        String deleteHandlerContent = Files.readString(deleteHandler);
-        String toolRegistrationContent = Files.readString(toolRegistration);
-        String governanceContent = Files.readString(governance);
-        String authorizerContent = Files.readString(authorizer);
-        String auditHookContent = Files.readString(auditHook);
-        String rateLimiterContent = Files.readString(rateLimiter);
-        String mcpConfigContent = Files.readString(mcpConfig);
-        String appConfigContent = Files.readString(appConfig);
+        final String clientContent = Files.readString(client);
+        final String createHandlerContent = Files.readString(createHandler);
+        final String listHandlerContent = Files.readString(listHandler);
+        final String updateHandlerContent = Files.readString(updateHandler);
+        final String deleteHandlerContent = Files.readString(deleteHandler);
+        final String toolRegistrationContent = Files.readString(toolRegistration);
+        final String governanceContent = Files.readString(governance);
+        final String authorizerContent = Files.readString(authorizer);
+        final String auditHookContent = Files.readString(auditHook);
+        final String rateLimiterContent = Files.readString(rateLimiter);
+        final String mcpConfigContent = Files.readString(mcpConfig);
+        final String appConfigContent = Files.readString(appConfig);
 
         assertTrue(clientContent.contains("case \"createOrder\" -> createOrder(safeInput);"));
         assertTrue(clientContent.contains("case \"listOrders\" -> listOrders(safeInput);"));
@@ -149,9 +151,10 @@ class SpringBootMcpProjectGeneratorTest {
 
     @Test
     void failsClearlyForUnsupportedHttpMethodInGeneratedRuntime() {
-        SpringBootMcpProjectGenerator generator = new SpringBootMcpProjectGenerator();
+        
+        final SpringBootMcpProjectGenerator generator = new SpringBootMcpProjectGenerator();
 
-        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+        final GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
                 () -> generator.plan(specWithSingleTool(new ToolDefinition(
                         "updateOrder",
                         "updateOrder",
@@ -176,9 +179,10 @@ class SpringBootMcpProjectGeneratorTest {
 
     @Test
     void failsClearlyForUnsupportedRequestBodyMethodInGeneratedRuntime() {
-        SpringBootMcpProjectGenerator generator = new SpringBootMcpProjectGenerator();
+        
+        final SpringBootMcpProjectGenerator generator = new SpringBootMcpProjectGenerator();
 
-        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+        final GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
                 () -> generator.plan(specWithSingleTool(new ToolDefinition(
                         "deleteOrder",
                         "deleteOrder",
@@ -204,9 +208,9 @@ class SpringBootMcpProjectGeneratorTest {
 
     @Test
     void failsClearlyForUnsupportedHeaderInputSourceInGeneratedRuntime() {
-        SpringBootMcpProjectGenerator generator = new SpringBootMcpProjectGenerator();
+        final SpringBootMcpProjectGenerator generator = new SpringBootMcpProjectGenerator();
 
-        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+        final GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
                 () -> generator.plan(specWithSingleTool(new ToolDefinition(
                         "listOrders",
                         "listOrders",
@@ -230,7 +234,7 @@ class SpringBootMcpProjectGeneratorTest {
     }
 
     private GeneratorSpec specWithCrudTools() {
-        ToolDefinition createOrder = new ToolDefinition(
+        final ToolDefinition createOrder = new ToolDefinition(
                 "createOrder",
                 "createOrder",
                 "Create order",
@@ -249,7 +253,7 @@ class SpringBootMcpProjectGeneratorTest {
                 new RateLimitPolicy(30)
         );
 
-        ToolDefinition listOrders = new ToolDefinition(
+        final ToolDefinition listOrders = new ToolDefinition(
                 "listOrders",
                 "listOrders",
                 "List orders",
@@ -268,7 +272,7 @@ class SpringBootMcpProjectGeneratorTest {
                 new RateLimitPolicy(null)
         );
 
-        ToolDefinition updateOrder = new ToolDefinition(
+        final ToolDefinition updateOrder = new ToolDefinition(
                 "updateOrder",
                 "updateOrder",
                 "Update order",
@@ -287,7 +291,7 @@ class SpringBootMcpProjectGeneratorTest {
                 new RateLimitPolicy(null)
         );
 
-        ToolDefinition deleteOrder = new ToolDefinition(
+        final ToolDefinition deleteOrder = new ToolDefinition(
                 "deleteOrder",
                 "deleteOrder",
                 "Delete order",
@@ -309,7 +313,8 @@ class SpringBootMcpProjectGeneratorTest {
     }
 
     private GeneratorSpec specWithSingleTool(ToolDefinition... tools) {
-        GeneratorProjectSpec projectSpec = new GeneratorProjectSpec(
+        
+        final GeneratorProjectSpec projectSpec = new GeneratorProjectSpec(
                 "dev.markozivkovic",
                 "order-mcp-server",
                 "0.1.0-SNAPSHOT",
