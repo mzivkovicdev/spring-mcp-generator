@@ -100,7 +100,31 @@ Run the generated Spring Boot skeleton:
 mvn spring-boot:run -f /path/to/generated-project/pom.xml
 ```
 
-Current generated runtime behavior is intentionally minimal:
-- tool handler classes are stubs
-- MCP runtime adapter wiring is left as an extension point
+## Generated upstream runtime configuration
+
+Generated `application.yml` includes:
+
+```yaml
+generated:
+  upstream:
+    base-url: http://localhost:8080
+    connect-timeout-ms: 1000
+    read-timeout-ms: 3000
+```
+
+The generated `UpstreamApiClient` reads these properties via `UpstreamApiProperties`.
+
+## Generated runtime behavior (current)
+
+- Generated tool handlers delegate to generated `UpstreamApiClient`.
+- Supported outbound mapping patterns in this iteration:
+  - `GET` with path/query parameters
+  - `POST` with JSON request body
+- JSON responses are mapped into `Map<String, Object>` output.
+- No-content successful responses are mapped to `{ "status": "NO_CONTENT" }`.
+
+Intentional limits for now:
+- non-`GET`/`POST` runtime delegation is not generated in this iteration
+- header/cookie runtime forwarding is not generated in this iteration
+- MCP runtime adapter wiring remains an extension point
 - policy metadata is modeled/generated but not fully enforced

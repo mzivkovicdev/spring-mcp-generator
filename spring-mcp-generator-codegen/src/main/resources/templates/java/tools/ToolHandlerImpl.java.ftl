@@ -1,5 +1,6 @@
 package ${basePackage}.tools;
 
+import ${basePackage}.client.UpstreamApiClient;
 import ${basePackage}.config.ToolRegistration;
 import org.springframework.stereotype.Component;
 
@@ -8,6 +9,12 @@ import java.util.Map;
 
 @Component
 public class ${tool.className} implements ToolHandler {
+
+    private final UpstreamApiClient upstreamApiClient;
+
+    public ${tool.className}(UpstreamApiClient upstreamApiClient) {
+        this.upstreamApiClient = upstreamApiClient;
+    }
 
     @Override
     public ToolRegistration registration() {
@@ -33,10 +40,6 @@ public class ${tool.className} implements ToolHandler {
         // - ${field.name} (${field.type}, source=${field.source}, required=${field.required?c})
 </#list>
 </#if>
-        // TODO implement MCP tool behavior and/or delegate to UpstreamApiClient.
-        return Map.of(
-                "status", "TODO",
-                "operationId", "${tool.operationId?j_string}"
-        );
+        return upstreamApiClient.invoke("${tool.operationId?j_string}", input);
     }
 }

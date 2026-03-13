@@ -445,9 +445,12 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
                 .map(entry -> {
                     Content content = entry.getValue().getContent();
                     if (content == null || content.isEmpty()) {
-                        return new OutputSchema("application/json", "object", safe(entry.getValue().getDescription()));
+                        return new OutputSchema("", "none", safe(entry.getValue().getDescription()));
                     }
                     Map.Entry<String, MediaType> preferred = chooseMediaTypeEntry(content);
+                    if (preferred == null) {
+                        return new OutputSchema("", "none", safe(entry.getValue().getDescription()));
+                    }
                     String contentType = preferred.getKey();
                     Schema<?> schema = preferred.getValue() == null ? null : preferred.getValue().getSchema();
                     String schemaType = schema == null

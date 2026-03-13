@@ -17,8 +17,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Deterministic Spring Boot code generator for the first MCP server skeleton.
@@ -26,6 +28,9 @@ import java.util.Objects;
  * Generated text files are rendered with FreeMarker templates by default.
  */
 public class SpringBootMcpProjectGenerator implements ProjectGenerator {
+
+    private static final Set<String> SUPPORTED_RUNTIME_HTTP_METHODS = Set.of("GET", "POST");
+    private static final Set<String> SUPPORTED_RUNTIME_INPUT_SOURCES = Set.of("path", "query", "requestBody");
 
     private final TemplateRenderer templateRenderer;
 
@@ -84,7 +89,7 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
         ));
         files.add(new GenerationFile(
                 "src/main/java/" + basePackagePath + "/client/UpstreamApiClient.java",
-                templateRenderer.render("java/client/UpstreamApiClient.java.ftl", javaModel(project.basePackage()))
+                templateRenderer.render("java/client/UpstreamApiClient.java.ftl", clientModel(project.basePackage(), tools))
         ));
 
         tools.forEach(tool -> files.add(new GenerationFile(
@@ -134,26 +139,76 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
         return model;
     }
 
+    private Map<String, Object> clientModel(String basePackage, List<ToolTemplateModel> tools) {
+        Map<String, Object> model = javaModel(basePackage);
+        model.put("tools", tools);
+        return model;
+    }
+
     private ToolTemplateModel toToolTemplateModel(ToolDefinition tool) {
+        String method = tool.httpMethod().toUpperCase(Locale.ROOT);
+        if (!SUPPORTED_RUNTIME_HTTP_METHODS.contains(method)) {
+            throw new GeneratorValidationException("Operation " + tool.operationId()
+                    + " uses unsupported HTTP method for generated runtime delegation: " + method
+                    + ". Supported in this iteration: GET, POST.");
+        }
+
         String description = tool.description().isBlank() ? "Generated from operationId " + tool.operationId() : tool.description();
         String className = toClassName(tool.toolName()) + "ToolHandler";
+        String clientMethodName = toMethodName(tool.operationId());
 
         List<InputFieldTemplateModel> inputFields = tool.inputSchema().fields().stream()
                 .map(this::toInputFieldTemplateModel)
                 .toList();
 
+        List<ClientParameterTemplateModel> pathFields = new ArrayList<>();
+        List<ClientParameterTemplateModel> queryFields = new ArrayList<>();
+        List<ClientBodyFieldTemplateModel> bodyFields = new ArrayList<>();
+
+        for (SchemaField field : tool.inputSchema().fields()) {
+            String source = field.source();
+            if (!SUPPORTED_RUNTIME_INPUT_SOURCES.contains(source)) {
+                throw new GeneratorValidationException("Operation " + tool.operationId()
+                        + " uses unsupported input source for generated runtime delegation: " + source
+                        + ". Supported in this iteration: path, query, requestBody.");
+            }
+
+            switch (source) {
+                case "path" -> pathFields.add(toClientParameterField(field, "path", tool.operationId()));
+                case "query" -> queryFields.add(toClientParameterField(field, "query", tool.operationId()));
+                case "requestBody" -> {
+                    if (!"POST".equals(method)) {
+                        throw new GeneratorValidationException("Operation " + tool.operationId()
+                                + " uses requestBody with HTTP method " + method
+                                + ", which is not supported by generated runtime delegation in this iteration. "
+                                + "Supported requestBody pattern: POST with JSON body.");
+                    }
+                    bodyFields.add(toClientBodyField(field));
+                }
+                default -> throw new GeneratorValidationException("Unexpected input source '" + source
+                        + "' for operation " + tool.operationId() + ".");
+            }
+        }
+
+        boolean responseNoContent = "none".equalsIgnoreCase(tool.outputSchema().schemaType());
+
         return new ToolTemplateModel(
                 className,
                 tool.toolName(),
                 description,
-                tool.httpMethod(),
+                method,
                 tool.path(),
                 tool.tags(),
                 tool.securityPolicy().authenticated(),
                 tool.auditPolicy().enabled(),
                 tool.rateLimitPolicy().requestsPerMinute(),
                 tool.operationId(),
-                inputFields
+                clientMethodName,
+                responseNoContent,
+                inputFields,
+                List.copyOf(pathFields),
+                List.copyOf(queryFields),
+                List.copyOf(bodyFields)
         );
     }
 
@@ -199,6 +254,27 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
         return builder.toString();
     }
 
+    private String toMethodName(String rawName) {
+        String className = toClassName(rawName);
+        return Character.toLowerCase(className.charAt(0)) + className.substring(1);
+    }
+
+    private ClientParameterTemplateModel toClientParameterField(SchemaField field, String expectedSource, String operationId) {
+        String prefix = expectedSource + ".";
+        String inputName = field.name();
+        if (inputName == null || !inputName.startsWith(prefix) || inputName.length() <= prefix.length()) {
+            throw new GeneratorValidationException("Operation " + operationId + " has invalid "
+                    + expectedSource + " input field name '" + inputName + "'. Expected format: "
+                    + expectedSource + ".<name>.");
+        }
+        String parameterName = inputName.substring(prefix.length());
+        return new ClientParameterTemplateModel(inputName, parameterName, field.required());
+    }
+
+    private ClientBodyFieldTemplateModel toClientBodyField(SchemaField field) {
+        return new ClientBodyFieldTemplateModel(field.name(), field.required());
+    }
+
     public record ToolTemplateModel(
             String className,
             String toolName,
@@ -210,10 +286,21 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
             boolean auditEnabled,
             Integer requestsPerMinute,
             String operationId,
-            List<InputFieldTemplateModel> inputFields
+            String clientMethodName,
+            boolean responseNoContent,
+            List<InputFieldTemplateModel> inputFields,
+            List<ClientParameterTemplateModel> pathFields,
+            List<ClientParameterTemplateModel> queryFields,
+            List<ClientBodyFieldTemplateModel> bodyFields
     ) {
     }
 
     public record InputFieldTemplateModel(String name, String type, String source, boolean required) {
+    }
+
+    public record ClientParameterTemplateModel(String inputName, String parameterName, boolean required) {
+    }
+
+    public record ClientBodyFieldTemplateModel(String inputName, boolean required) {
     }
 }

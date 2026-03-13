@@ -11,6 +11,7 @@ import dev.markozivkovic.springmcpgenerator.core.model.RateLimitPolicy;
 import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
 import dev.markozivkovic.springmcpgenerator.core.model.SecurityPolicy;
 import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
+import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -18,7 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SpringBootMcpProjectGeneratorTest {
@@ -27,40 +28,150 @@ class SpringBootMcpProjectGeneratorTest {
     Path tempDir;
 
     @Test
-    void plansAndWritesExpectedFiles() throws Exception {
-        GeneratorSpec spec = sampleSpec();
+    void generatesClientHandlersAndConfigurationForGetAndPostOperations() throws Exception {
+        GeneratorSpec spec = specWithGetAndPostTools();
         SpringBootMcpProjectGenerator generator = new SpringBootMcpProjectGenerator();
 
         List<GenerationFile> plannedFiles = generator.plan(spec);
-
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().equals("pom.xml")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().equals("README.md")));
+        assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("client/UpstreamApiClient.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("tools/CreateOrderToolHandler.java")));
-        assertTrue(plannedFiles.stream()
-                .filter(f -> f.relativePath().equals("pom.xml"))
-                .findFirst()
-                .orElseThrow()
-                .content()
-                .contains("<artifactId>order-mcp-server</artifactId>"));
+        assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("tools/ListOrdersToolHandler.java")));
 
         generator.generate(spec, tempDir);
 
-        assertTrue(Files.exists(tempDir.resolve("pom.xml")));
-        assertTrue(Files.exists(tempDir.resolve("src/main/resources/application.yml")));
-        assertTrue(Files.exists(tempDir.resolve(
-                "src/main/java/dev/markozivkovic/generated/orders/tools/CreateOrderToolHandler.java")));
+        Path client = tempDir.resolve("src/main/java/dev/markozivkovic/generated/orders/client/UpstreamApiClient.java");
+        Path createHandler = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/tools/CreateOrderToolHandler.java");
+        Path listHandler = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/tools/ListOrdersToolHandler.java");
+        Path appConfig = tempDir.resolve("src/main/resources/application.yml");
 
-        String pom = Files.readString(tempDir.resolve("pom.xml"));
-        String toolHandler = Files.readString(
-                tempDir.resolve("src/main/java/dev/markozivkovic/generated/orders/tools/CreateOrderToolHandler.java"));
+        assertTrue(Files.exists(client));
+        assertTrue(Files.exists(createHandler));
+        assertTrue(Files.exists(listHandler));
+        assertTrue(Files.exists(appConfig));
 
-        assertTrue(pom.contains("<name>Order MCP Server</name>"));
-        assertTrue(toolHandler.contains("class CreateOrderToolHandler"));
-        assertTrue(toolHandler.contains("operationId\", \"createOrder\""));
-        assertFalse(toolHandler.contains("${tool.toolName}"));
+        String clientContent = Files.readString(client);
+        String createHandlerContent = Files.readString(createHandler);
+        String listHandlerContent = Files.readString(listHandler);
+        String appConfigContent = Files.readString(appConfig);
+
+        assertTrue(clientContent.contains("case \"createOrder\" -> createOrder(safeInput);"));
+        assertTrue(clientContent.contains("case \"listOrders\" -> listOrders(safeInput);"));
+        assertTrue(clientContent.contains("this.restClient.get().uri(uri).retrieve().body(Object.class)"));
+        assertTrue(clientContent.contains("this.restClient.post().uri(uri)"));
+        assertTrue(clientContent.contains("new ParameterBinding(\"path.orderId\", \"orderId\", true)"));
+        assertTrue(clientContent.contains("new ParameterBinding(\"query.status\", \"status\", false)"));
+        assertTrue(clientContent.contains("new BodyField(\"metadata.channel\", false)"));
+        assertTrue(clientContent.contains("requestFactory.setConnectTimeout(properties.getConnectTimeoutMs())"));
+        assertTrue(clientContent.contains("requestFactory.setReadTimeout(properties.getReadTimeoutMs())"));
+
+        assertTrue(createHandlerContent.contains("private final UpstreamApiClient upstreamApiClient;"));
+        assertTrue(createHandlerContent.contains("return upstreamApiClient.invoke(\"createOrder\", input);"));
+        assertTrue(listHandlerContent.contains("return upstreamApiClient.invoke(\"listOrders\", input);"));
+
+        assertTrue(appConfigContent.contains("generated:"));
+        assertTrue(appConfigContent.contains("upstream:"));
+        assertTrue(appConfigContent.contains("base-url: http://localhost:8080"));
+        assertTrue(appConfigContent.contains("connect-timeout-ms: 1000"));
+        assertTrue(appConfigContent.contains("read-timeout-ms: 3000"));
     }
 
-    private GeneratorSpec sampleSpec() {
+    @Test
+    void failsClearlyForUnsupportedHttpMethodInGeneratedRuntime() {
+        SpringBootMcpProjectGenerator generator = new SpringBootMcpProjectGenerator();
+
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+                () -> generator.plan(specWithSingleTool(new ToolDefinition(
+                        "updateOrder",
+                        "updateOrder",
+                        "Update order",
+                        "PUT",
+                        "/orders/{orderId}",
+                        true,
+                        List.of("orders"),
+                        new InputSchema(List.of(
+                                new SchemaField("path.orderId", "string", true, "", "path")
+                        )),
+                        new OutputSchema("application/json", "object", ""),
+                        new SecurityPolicy(false),
+                        new AuditPolicy(false, List.of()),
+                        new RateLimitPolicy(null)
+                ))));
+
+        assertTrue(ex.getMessage().contains("unsupported HTTP method"));
+        assertTrue(ex.getMessage().contains("Supported in this iteration: GET, POST"));
+    }
+
+    @Test
+    void failsClearlyForUnsupportedHeaderInputSourceInGeneratedRuntime() {
+        SpringBootMcpProjectGenerator generator = new SpringBootMcpProjectGenerator();
+
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+                () -> generator.plan(specWithSingleTool(new ToolDefinition(
+                        "listOrders",
+                        "listOrders",
+                        "List orders",
+                        "GET",
+                        "/orders",
+                        true,
+                        List.of("orders"),
+                        new InputSchema(List.of(
+                                new SchemaField("header.x_request_id", "string", false, "", "header")
+                        )),
+                        new OutputSchema("application/json", "object", ""),
+                        new SecurityPolicy(false),
+                        new AuditPolicy(false, List.of()),
+                        new RateLimitPolicy(null)
+                ))));
+
+        assertTrue(ex.getMessage().contains("unsupported input source"));
+        assertTrue(ex.getMessage().contains("Supported in this iteration: path, query, requestBody"));
+    }
+
+    private GeneratorSpec specWithGetAndPostTools() {
+        ToolDefinition createOrder = new ToolDefinition(
+                "createOrder",
+                "createOrder",
+                "Create order",
+                "POST",
+                "/orders",
+                true,
+                List.of("orders"),
+                new InputSchema(List.of(
+                        new SchemaField("customerId", "string", true, "", "requestBody"),
+                        new SchemaField("metadata.channel", "string", false, "", "requestBody")
+                )),
+                new OutputSchema("application/json", "object", ""),
+                new SecurityPolicy(true),
+                new AuditPolicy(true, List.of("creditCardNumber")),
+                new RateLimitPolicy(30)
+        );
+
+        ToolDefinition listOrders = new ToolDefinition(
+                "listOrders",
+                "listOrders",
+                "List orders",
+                "GET",
+                "/orders/{orderId}",
+                true,
+                List.of("orders"),
+                new InputSchema(List.of(
+                        new SchemaField("path.orderId", "string", true, "", "path"),
+                        new SchemaField("query.status", "string", false, "", "query")
+                )),
+                new OutputSchema("application/json", "object", ""),
+                new SecurityPolicy(false),
+                new AuditPolicy(false, List.of()),
+                new RateLimitPolicy(null)
+        );
+
+        return specWithSingleTool(createOrder, listOrders);
+    }
+
+    private GeneratorSpec specWithSingleTool(ToolDefinition... tools) {
         GeneratorProjectSpec projectSpec = new GeneratorProjectSpec(
                 "dev.markozivkovic",
                 "order-mcp-server",
@@ -70,21 +181,6 @@ class SpringBootMcpProjectGeneratorTest {
                 "Generated MCP server"
         );
 
-        ToolDefinition tool = new ToolDefinition(
-                "createOrder",
-                "createOrder",
-                "Create order",
-                "POST",
-                "/orders",
-                true,
-                List.of("orders"),
-                new InputSchema(List.of(new SchemaField("customerId", "string", true, "", "requestBody"))),
-                new OutputSchema("application/json", "object", ""),
-                new SecurityPolicy(true),
-                new AuditPolicy(true, List.of("creditCardNumber")),
-                new RateLimitPolicy(30)
-        );
-
-        return new GeneratorSpec(projectSpec, new McpServerSpec("order-mcp-server", "0.1.0", List.of(tool)));
+        return new GeneratorSpec(projectSpec, new McpServerSpec("order-mcp-server", "0.1.0", List.of(tools)));
     }
 }

@@ -33,13 +33,26 @@ Spring MCP Generator uses a three-layer design:
 
 ## Buildable generated output
 
-The generated output is treated as a real Spring Boot project skeleton:
+The generated output is treated as a real Spring Boot project:
 - generated `pom.xml` has Spring Boot parent and required starter dependencies
 - generated Java classes are package/import consistent and compile together
+- generated tool handlers delegate to generated upstream HTTP client code
+- generated upstream client wiring uses typed Spring configuration properties
 - generated project can be built with Maven (`mvn package`)
 - generated project can be started as a Spring Boot app skeleton (`mvn spring-boot:run`)
 
-Automated verification includes integration-style generation tests and generated-project Maven build checks.
+Automated verification includes integration-style generation tests, generated-project Maven build checks,
+and practical outbound request verification using a lightweight mock HTTP server in generated-project tests.
+
+## Generated runtime flow
+
+1. MCP runtime calls a generated `ToolHandler`.
+2. Handler delegates to generated `UpstreamApiClient` by `operationId`.
+3. `UpstreamApiClient` maps canonical input fields to path/query/body request components.
+4. `RestClient` performs outbound HTTP calls against `generated.upstream.base-url`.
+5. Response payload is normalized into `Map<String, Object>` for tool output.
+
+Current runtime delegation support targets practical v1 patterns (`GET` and `POST`) and fails fast for unsupported patterns.
 
 ## Extension points (intentionally left for later)
 

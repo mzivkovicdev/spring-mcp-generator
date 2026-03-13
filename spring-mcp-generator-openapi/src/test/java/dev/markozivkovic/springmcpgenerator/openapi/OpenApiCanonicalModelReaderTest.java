@@ -211,6 +211,36 @@ class OpenApiCanonicalModelReaderTest {
     }
 
     @Test
+    void marksNoContentSuccessfulResponsesAsNoneOutputSchema() throws Exception {
+        Path openApi = tempDir.resolve("openapi.yaml");
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: Orders
+                  version: 1.0.0
+                paths:
+                  /orders/{orderId}:
+                    delete:
+                      operationId: deleteOrder
+                      parameters:
+                        - name: orderId
+                          in: path
+                          required: true
+                          schema:
+                            type: string
+                      responses:
+                        '204':
+                          description: Deleted
+                """);
+
+        GeneratorSpec spec = new OpenApiCanonicalModelReader().read(openApi, null, defaults());
+        ToolDefinition tool = spec.mcpServerSpec().tools().get(0);
+
+        assertEquals("none", tool.outputSchema().schemaType());
+        assertEquals("", tool.outputSchema().contentType());
+    }
+
+    @Test
     void failsWhenOverrideReferencesUnknownOperationId() throws Exception {
         Path openApi = tempDir.resolve("openapi.yaml");
         Path config = tempDir.resolve("mcp-generator.yaml");

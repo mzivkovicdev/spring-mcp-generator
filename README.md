@@ -1,6 +1,6 @@
 # Spring MCP Generator
 
-Spring MCP Generator is a Maven-first code generator that turns OpenAPI 3.x specifications into inspectable Spring Boot MCP server skeletons.
+Spring MCP Generator is a Maven-first code generator that turns OpenAPI 3.x specifications into inspectable Spring Boot MCP servers.
 
 Status: experimental (`0.1.0-SNAPSHOT`).
 
@@ -15,9 +15,13 @@ Implemented in this repository:
 - OpenAPI-first input reader
 - canonical internal model decoupled from OpenAPI classes
 - deterministic Spring Boot skeleton generation
+- generated upstream HTTP client/service delegation layer (`RestClient` based)
+- generated MCP tool handlers that delegate to the client layer
+- generated upstream runtime properties (base URL + timeouts)
 - FreeMarker (`.ftl`) template-driven text file generation
 - Maven plugin goals: `generate`, `validate`, `dry-run`
 - end-to-end verification that generated projects can be built with Maven
+- practical generated-runtime verification with outbound HTTP request checks
 
 Not implemented yet:
 - scanning `@RestController` classes
@@ -120,11 +124,15 @@ See [`examples/minimal-order-api/mcp-generator.yaml`](examples/minimal-order-api
 
 For this stage, "working generation" means:
 - OpenAPI input is mapped into the canonical model
-- generator writes a coherent Spring Boot project skeleton
+- generator writes a coherent Spring Boot project with handler-to-client delegation
 - generated project passes a Maven build (`mvn package`)
-- generated app can be started as a Spring Boot skeleton (`mvn spring-boot:run`)
+- generated app can be started as a Spring Boot app (`mvn spring-boot:run`)
+- generated tool handlers call the generated upstream API client at runtime
 
 Current runtime limitations are intentional:
-- generated handlers are stubs with TODO behavior
+- generated runtime delegation currently targets practical v1 patterns:
+  - GET with path/query inputs
+  - POST with JSON request body inputs
 - MCP policy metadata is generated structurally, not fully enforced yet
 - concrete MCP runtime adapter wiring is left as an extension point
+- runtime delegation currently fails fast for unsupported patterns (for example non-GET/POST in this iteration)

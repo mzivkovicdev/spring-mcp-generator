@@ -23,7 +23,7 @@ class GeneratorExecutionEngineIntegrationTest {
     Path tempDir;
 
     @Test
-    void runsEndToEndGenerationFlow() throws Exception {
+    void runsEndToEndGenerationFlowIncludingRuntimeDelegationVerification() throws Exception {
         Path openApi = tempDir.resolve("openapi.yaml");
         Path config = tempDir.resolve("mcp-generator.yaml");
         Path output = tempDir.resolve("generated-server");
@@ -34,24 +34,10 @@ class GeneratorExecutionEngineIntegrationTest {
                   title: Order API
                   version: 1.0.0
                 paths:
-                  /orders/{orderId}:
-                    put:
+                  /orders:
+                    post:
                       operationId: createOrder
-                      summary: Create order tool mapping
-                      parameters:
-                        - name: orderId
-                          in: path
-                          required: true
-                          schema:
-                            type: string
-                        - name: dryRun
-                          in: query
-                          schema:
-                            type: boolean
-                        - name: X-Request-Id
-                          in: header
-                          schema:
-                            type: string
+                      summary: Create order
                       requestBody:
                         required: true
                         content:
@@ -62,13 +48,32 @@ class GeneratorExecutionEngineIntegrationTest {
                               properties:
                                 customerId:
                                   type: string
-                                tags:
-                                  type: array
-                                  items:
-                                    type: string
+                                amount:
+                                  type: number
+                      responses:
+                        '201':
+                          description: Created
+                          content:
+                            application/json:
+                              schema:
+                                type: object
+                  /orders/{orderId}:
+                    get:
+                      operationId: getOrder
+                      summary: Get order by id
+                      parameters:
+                        - name: orderId
+                          in: path
+                          required: true
+                          schema:
+                            type: string
+                        - name: includeHistory
+                          in: query
+                          schema:
+                            type: boolean
                       responses:
                         '200':
-                          description: Updated
+                          description: OK
                           content:
                             application/json:
                               schema:
@@ -84,6 +89,9 @@ class GeneratorExecutionEngineIntegrationTest {
                     - operationId: createOrder
                       enabled: true
                       exposedName: create_order_custom
+                    - operationId: getOrder
+                      enabled: true
+                      exposedName: get_order_custom
                 """);
 
         GeneratorExecutionRequest request = new GeneratorExecutionRequest(
@@ -104,20 +112,142 @@ class GeneratorExecutionEngineIntegrationTest {
 
         assertTrue(Files.exists(output.resolve("pom.xml")));
         assertTrue(Files.exists(output.resolve("README.md")));
-        Path handler = output.resolve(
-                "src/main/java/dev/markozivkovic/generated/orders/tools/CreateOrderCustomToolHandler.java");
-        assertTrue(Files.exists(handler));
 
-        String handlerContent = Files.readString(handler);
-        assertTrue(handlerContent.contains("\"create_order_custom\""));
-        assertTrue(handlerContent.contains("// - path.orderId (string, source=path, required=true)"));
-        assertTrue(handlerContent.contains("// - query.dryRun (boolean, source=query, required=false)"));
-        assertTrue(handlerContent.contains("// - header.x_request_id (string, source=header, required=false)"));
-        assertTrue(handlerContent.contains("// - customerId (string, source=requestBody, required=true)"));
-        assertTrue(handlerContent.contains("// - tags (array<string>, source=requestBody, required=false)"));
+        Path createHandler = output.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/tools/CreateOrderCustomToolHandler.java");
+        Path getHandler = output.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/tools/GetOrderCustomToolHandler.java");
+        Path client = output.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/client/UpstreamApiClient.java");
+
+        assertTrue(Files.exists(createHandler));
+        assertTrue(Files.exists(getHandler));
+        assertTrue(Files.exists(client));
+
+        String createHandlerContent = Files.readString(createHandler);
+        String getHandlerContent = Files.readString(getHandler);
+        String clientContent = Files.readString(client);
+
+        assertTrue(createHandlerContent.contains("return upstreamApiClient.invoke(\"createOrder\", input);"));
+        assertTrue(getHandlerContent.contains("return upstreamApiClient.invoke(\"getOrder\", input);"));
+        assertTrue(clientContent.contains("case \"createOrder\" -> createOrder(safeInput);"));
+        assertTrue(clientContent.contains("case \"getOrder\" -> getOrder(safeInput);"));
+        assertTrue(clientContent.contains("this.restClient.post().uri(uri)"));
+        assertTrue(clientContent.contains("this.restClient.get().uri(uri)"));
+
+        writeGeneratedRuntimeFlowTest(output, "dev.markozivkovic.generated.orders");
 
         int buildExitCode = runMavenBuild(output, tempDir.resolve("generated-m2"));
         assertEquals(0, buildExitCode, "Generated project build failed. See stderr/stdout in test logs.");
+    }
+
+    private void writeGeneratedRuntimeFlowTest(Path generatedProject, String basePackage) throws Exception {
+        String packagePath = basePackage.replace('.', '/');
+        Path testFile = generatedProject.resolve(
+                "src/test/java/" + packagePath + "/runtime/GeneratedRuntimeFlowTest.java");
+        Files.createDirectories(testFile.getParent());
+
+        Files.writeString(testFile, """
+                package %s.runtime;
+
+                import %s.client.UpstreamApiClient;
+                import %s.config.UpstreamApiProperties;
+                import %s.tools.CreateOrderCustomToolHandler;
+                import %s.tools.GetOrderCustomToolHandler;
+                import com.sun.net.httpserver.HttpServer;
+                import org.junit.jupiter.api.AfterEach;
+                import org.junit.jupiter.api.BeforeEach;
+                import org.junit.jupiter.api.Test;
+                import org.springframework.web.client.RestClient;
+
+                import java.io.OutputStream;
+                import java.net.InetSocketAddress;
+                import java.nio.charset.StandardCharsets;
+                import java.util.Map;
+                import java.util.concurrent.atomic.AtomicReference;
+
+                import static org.junit.jupiter.api.Assertions.assertEquals;
+                import static org.junit.jupiter.api.Assertions.assertNotNull;
+                import static org.junit.jupiter.api.Assertions.assertTrue;
+
+                class GeneratedRuntimeFlowTest {
+
+                    private final AtomicReference<CapturedRequest> lastRequest = new AtomicReference<>();
+                    private HttpServer server;
+                    private UpstreamApiClient client;
+
+                    @BeforeEach
+                    void setUp() throws Exception {
+                        server = HttpServer.create(new InetSocketAddress(0), 0);
+                        server.createContext("/", exchange -> {
+                            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                            lastRequest.set(new CapturedRequest(
+                                    exchange.getRequestMethod(),
+                                    exchange.getRequestURI().toString(),
+                                    body
+                            ));
+
+                            byte[] response = "{\\"status\\":\\"ok\\"}".getBytes(StandardCharsets.UTF_8);
+                            exchange.getResponseHeaders().set("Content-Type", "application/json");
+                            exchange.sendResponseHeaders(200, response.length);
+                            try (OutputStream outputStream = exchange.getResponseBody()) {
+                                outputStream.write(response);
+                            }
+                        });
+                        server.start();
+
+                        UpstreamApiProperties properties = new UpstreamApiProperties();
+                        properties.setBaseUrl("http://localhost:" + server.getAddress().getPort());
+                        properties.setConnectTimeoutMs(1000);
+                        properties.setReadTimeoutMs(3000);
+                        client = new UpstreamApiClient(RestClient.builder(), properties);
+                    }
+
+                    @AfterEach
+                    void tearDown() {
+                        if (server != null) {
+                            server.stop(0);
+                        }
+                    }
+
+                    @Test
+                    void postToolHandlerDelegatesAndSendsJsonBody() {
+                        CreateOrderCustomToolHandler handler = new CreateOrderCustomToolHandler(client);
+                        Map<String, Object> result = handler.handle(Map.of(
+                                "customerId", "cust-1",
+                                "amount", 42
+                        ));
+
+                        CapturedRequest request = lastRequest.get();
+                        assertNotNull(request);
+                        assertEquals("POST", request.method());
+                        assertEquals("/orders", request.pathAndQuery());
+                        assertTrue(request.body().contains("customerId"));
+                        assertTrue(request.body().contains("cust-1"));
+                        assertTrue(request.body().contains("amount"));
+                        assertEquals("ok", result.get("status"));
+                    }
+
+                    @Test
+                    void getToolHandlerDelegatesAndBuildsPathAndQuery() {
+                        GetOrderCustomToolHandler handler = new GetOrderCustomToolHandler(client);
+                        Map<String, Object> result = handler.handle(Map.of(
+                                "path.orderId", "ord-9",
+                                "query.includeHistory", true
+                        ));
+
+                        CapturedRequest request = lastRequest.get();
+                        assertNotNull(request);
+                        assertEquals("GET", request.method());
+                        assertEquals("/orders/ord-9?includeHistory=true", request.pathAndQuery());
+                        assertEquals("", request.body());
+                        assertEquals("ok", result.get("status"));
+                    }
+
+                    private record CapturedRequest(String method, String pathAndQuery, String body) {
+                    }
+                }
+                """.formatted(basePackage, basePackage, basePackage, basePackage, basePackage));
     }
 
     private int runMavenBuild(Path projectDir, Path localRepoDir) throws Exception {
@@ -126,7 +256,6 @@ class GeneratorExecutionEngineIntegrationTest {
         List<String> command = new ArrayList<>();
         command.add(isWindows() ? "mvn.cmd" : "mvn");
         command.add("-q");
-        command.add("-DskipTests");
         command.add("package");
         command.add("-Dmaven.repo.local=" + localRepoDir.toAbsolutePath());
 

@@ -4,7 +4,7 @@
 
 - OpenAPI-first input flow
 - canonical model abstraction
-- inspectable Spring Boot skeleton generation
+- inspectable Spring Boot generation with handler-to-upstream-client delegation
 - Maven plugin goals:
   - `generate`
   - `validate`
