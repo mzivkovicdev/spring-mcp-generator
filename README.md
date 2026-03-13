@@ -13,6 +13,7 @@ Most teams already have REST APIs with OpenAPI contracts. This project helps map
 Implemented in this repository:
 - multi-module Maven architecture
 - OpenAPI-first input reader
+- Spring MVC controller scanning foundation module
 - canonical internal model decoupled from OpenAPI classes
 - deterministic Spring Boot skeleton generation
 - generated upstream HTTP client/service delegation layer (`RestClient` based)
@@ -24,7 +25,7 @@ Implemented in this repository:
 - practical generated-runtime verification with outbound HTTP request checks
 
 Not implemented yet:
-- scanning `@RestController` classes
+- full production generation flow from scanned controllers
 - scanning service-layer methods
 - enterprise-grade policy enforcement (extension points only)
 
@@ -32,6 +33,7 @@ Not implemented yet:
 
 - `spring-mcp-generator-core`: canonical model and shared contracts
 - `spring-mcp-generator-openapi`: OpenAPI/config parsing and mapping
+- `spring-mcp-generator-scanner-springmvc`: Spring MVC controller discovery and canonical mapping foundation
 - `spring-mcp-generator-codegen`: Spring Boot skeleton generation
 - `spring-mcp-generator-maven-plugin`: Maven plugin goals
 - `examples/minimal-order-api`: sample OpenAPI and optional generator config
@@ -52,6 +54,16 @@ Java generation code prepares explicit template models and file paths, while out
   - header params (`header.<normalized_name>`)
   - JSON request body object fields (including nested flattening with dot notation)
 - Unsupported complex schema patterns fail fast with clear errors instead of silent partial generation.
+
+Spring MVC scanner foundation behavior:
+- discovers public request-mapped methods in `@RestController` classes
+- supports common mapping annotations:
+  - `@RequestMapping`, `@GetMapping`, `@PostMapping`, `@PutMapping`, `@DeleteMapping`, `@PatchMapping`
+- maps supported methods into canonical `ToolDefinition` records
+- source inputs (`.java`) and compiled inputs (`.class`) are both supported for scanning
+- unsupported controller patterns fail clearly (for example ambiguous mappings, multipart `@RequestPart`, unsupported generic signatures)
+
+OpenAPI remains the primary and fully supported generation path.
 
 ## Quick start
 

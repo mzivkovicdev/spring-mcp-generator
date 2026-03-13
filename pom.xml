@@ -23,6 +23,7 @@
     <modules>
         <module>spring-mcp-generator-core</module>
         <module>spring-mcp-generator-openapi</module>
+        <module>spring-mcp-generator-scanner-springmvc</module>
         <module>spring-mcp-generator-codegen</module>
         <module>spring-mcp-generator-maven-plugin</module>
     </modules>
@@ -33,6 +34,7 @@
 
         <junit.version>5.13.0</junit.version>
         <swagger.parser.version>2.1.28</swagger.parser.version>
+        <spring.framework.version>6.1.14</spring.framework.version>
         <snakeyaml.version>2.4</snakeyaml.version>
         <freemarker.version>2.3.34</freemarker.version>
         <maven.plugin.annotations.version>3.15.1</maven.plugin.annotations.version>
@@ -51,6 +53,11 @@
                 <groupId>io.swagger.parser.v3</groupId>
                 <artifactId>swagger-parser</artifactId>
                 <version>${swagger.parser.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework</groupId>
+                <artifactId>spring-web</artifactId>
+                <version>${spring.framework.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.yaml</groupId>

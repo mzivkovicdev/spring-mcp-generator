@@ -128,3 +128,37 @@ Intentional limits for now:
 - header/cookie runtime forwarding is not generated in this iteration
 - MCP runtime adapter wiring remains an extension point
 - policy metadata is modeled/generated but not fully enforced
+
+## Spring MVC scanning foundation (programmatic)
+
+OpenAPI remains the primary plugin-driven flow.
+
+For the new Spring MVC scanning foundation, use the scanner module programmatically:
+
+```java
+SpringControllerScanner scanner = new SpringControllerScanner();
+List<ToolDefinition> toolsFromClasses = scanner.scanCompiledClasses(Path.of("target/classes"));
+List<ToolDefinition> toolsFromSources = scanner.scanSourceDirectory(Path.of("src/main/java"));
+```
+
+Or use canonical-reader style integration:
+
+```java
+SpringMvcCanonicalModelReader reader = new SpringMvcCanonicalModelReader();
+GeneratorSpec spec = reader.read(
+    Path.of("src/main/java"),
+    null,
+    defaults
+);
+```
+
+Current scanner support focuses on:
+- `@RestController` discovery
+- `@RequestMapping`, `@GetMapping`, `@PostMapping`, `@PutMapping`, `@DeleteMapping`, `@PatchMapping`
+- `@PathVariable`, `@RequestParam`, `@RequestBody`
+
+Current scanner limitations are explicit and fail fast:
+- ambiguous mappings and duplicate route signatures
+- multipart/file upload request patterns (`@RequestPart`, `MultipartFile`)
+- unsupported generic signatures that cannot be mapped reliably yet
+- full plugin generation path from scanned controllers is intentionally deferred

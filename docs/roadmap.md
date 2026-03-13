@@ -5,6 +5,7 @@
 - OpenAPI-first input flow
 - canonical model abstraction
 - inspectable Spring Boot generation with handler-to-upstream-client delegation
+- Spring MVC controller scanning foundation mapped to canonical model
 - Maven plugin goals:
   - `generate`
   - `validate`
@@ -17,7 +18,7 @@
    - merge-safe file markers
 
 2. Additional input sources
-   - Spring controller scanner module
+   - integrate Spring controller scanner into safe generation paths
    - service-layer scanner module
 
 3. Governance/security evolution

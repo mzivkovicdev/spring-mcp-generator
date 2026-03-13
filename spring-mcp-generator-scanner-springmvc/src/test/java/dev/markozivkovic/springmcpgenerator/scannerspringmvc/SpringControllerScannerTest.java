@@ -1,0 +1,245 @@
+package dev.markozivkovic.springmcpgenerator.scannerspringmvc;
+
+import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
+import dev.markozivkovic.springmcpgenerator.core.model.GeneratorSpec;
+import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
+import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
+import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class SpringControllerScannerTest {
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void discoversControllerMethodsAndMapsCanonicalModel() {
+        SpringControllerScanner scanner = new SpringControllerScanner();
+
+        List<ToolDefinition> tools = scanner.scanControllerClasses(List.of(OrdersController.class));
+
+        assertEquals(2, tools.size());
+
+        Map<String, ToolDefinition> byOperation = tools.stream()
+                .collect(Collectors.toMap(ToolDefinition::operationId, Function.identity()));
+
+        ToolDefinition getOrder = byOperation.get("OrdersController.getOrder");
+        assertEquals("GET", getOrder.httpMethod());
+        assertEquals("/orders/{orderId}", getOrder.path());
+        assertEquals("orders_controller_get_order", getOrder.toolName());
+
+        Map<String, SchemaField> getFields = getOrder.inputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+        assertTrue(getFields.containsKey("path.orderId"));
+        assertTrue(getFields.containsKey("query.includeHistory"));
+        assertEquals("string", getFields.get("path.orderId").type());
+        assertEquals("boolean", getFields.get("query.includeHistory").type());
+        assertTrue(getFields.get("path.orderId").required());
+        assertTrue(!getFields.get("query.includeHistory").required());
+
+        ToolDefinition createOrder = byOperation.get("OrdersController.createOrder");
+        assertEquals("POST", createOrder.httpMethod());
+        assertEquals("/orders", createOrder.path());
+        assertEquals("object", createOrder.outputSchema().schemaType());
+
+        Map<String, SchemaField> bodyFields = createOrder.inputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+        assertTrue(bodyFields.containsKey("customerId"));
+        assertTrue(bodyFields.containsKey("metadata.channel"));
+        assertEquals("requestBody", bodyFields.get("customerId").source());
+        assertEquals("requestBody", bodyFields.get("metadata.channel").source());
+    }
+
+    @Test
+    void detectsDuplicateMappedRoutesAsAmbiguous() {
+        SpringControllerScanner scanner = new SpringControllerScanner();
+
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+                () -> scanner.scanControllerClasses(List.of(DuplicateOneController.class, DuplicateTwoController.class)));
+
+        assertTrue(ex.getMessage().contains("Duplicate mapping detected"));
+        assertTrue(ex.getMessage().contains("GET /orders/{id}"));
+    }
+
+    @Test
+    void failsClearlyForUnsupportedMultipartPatterns() {
+        SpringControllerScanner scanner = new SpringControllerScanner();
+
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+                () -> scanner.scanControllerClasses(List.of(UnsupportedMultipartController.class)));
+
+        assertTrue(ex.getMessage().contains("@RequestPart is unsupported"));
+    }
+
+    @Test
+    void failsClearlyForAmbiguousMappingAnnotationsOnMethod() {
+        SpringControllerScanner scanner = new SpringControllerScanner();
+
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+                () -> scanner.scanControllerClasses(List.of(AmbiguousMappingController.class)));
+
+        assertTrue(ex.getMessage().contains("Ambiguous mapping"));
+    }
+
+    @Test
+    void failsClearlyForUnsupportedGenericWildcardRequestBody() {
+        SpringControllerScanner scanner = new SpringControllerScanner();
+
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+                () -> scanner.scanControllerClasses(List.of(UnsupportedGenericController.class)));
+
+        assertTrue(ex.getMessage().contains("Unsupported generic"));
+    }
+
+    @Test
+    void scansSourceDirectoryAndMapsIntoCanonicalReaderSpec() throws Exception {
+        Path sourceRoot = tempDir.resolve("src");
+        Path packageDir = sourceRoot.resolve("demo");
+        Files.createDirectories(packageDir);
+
+        Files.writeString(packageDir.resolve("PingController.java"), """
+                package demo;
+
+                import org.springframework.web.bind.annotation.GetMapping;
+                import org.springframework.web.bind.annotation.RequestParam;
+                import org.springframework.web.bind.annotation.RestController;
+
+                @RestController
+                public class PingController {
+
+                    @GetMapping(\"/ping\")
+                    public String ping(@RequestParam(name = \"name\", required = false) String name) {
+                        return \"ok\";
+                    }
+                }
+                """);
+
+        SpringControllerScanner scanner = new SpringControllerScanner();
+        List<ToolDefinition> tools = scanner.scanSourceDirectory(sourceRoot);
+
+        assertEquals(1, tools.size());
+        ToolDefinition ping = tools.get(0);
+        assertEquals("PingController.ping", ping.operationId());
+        assertEquals("GET", ping.httpMethod());
+        assertEquals("/ping", ping.path());
+        assertEquals("query.name", ping.inputSchema().fields().get(0).name());
+
+        SpringMvcCanonicalModelReader reader = new SpringMvcCanonicalModelReader(scanner);
+        GeneratorSpec spec = reader.read(sourceRoot, null, defaults());
+
+        assertEquals(defaults(), spec.projectSpec());
+        assertEquals(1, spec.mcpServerSpec().tools().size());
+        assertEquals("PingController.ping", spec.mcpServerSpec().tools().get(0).operationId());
+    }
+
+    private GeneratorProjectSpec defaults() {
+        return new GeneratorProjectSpec(
+                "dev.markozivkovic",
+                "generated-mcp-server",
+                "0.1.0-SNAPSHOT",
+                "dev.markozivkovic.generated",
+                "Generated MCP Server",
+                "Generated project"
+        );
+    }
+
+    @RestController
+    @RequestMapping("/orders")
+    static class OrdersController {
+
+        @GetMapping("/{orderId}")
+        public ResponseEntity<OrderResponse> getOrder(
+                @PathVariable("orderId") String orderId,
+                @RequestParam(name = "includeHistory", required = false) boolean includeHistory
+        ) {
+            return ResponseEntity.ok(new OrderResponse());
+        }
+
+        @PostMapping
+        public ResponseEntity<OrderResponse> createOrder(@RequestBody CreateOrderRequest request) {
+            return ResponseEntity.ok(new OrderResponse());
+        }
+    }
+
+    @RestController
+    static class DuplicateOneController {
+
+        @GetMapping("/orders/{id}")
+        public String first(@PathVariable("id") String id) {
+            return id;
+        }
+    }
+
+    @RestController
+    static class DuplicateTwoController {
+
+        @GetMapping("/orders/{id}")
+        public String second(@PathVariable("id") String id) {
+            return id;
+        }
+    }
+
+    @RestController
+    static class UnsupportedMultipartController {
+
+        @PostMapping("/upload")
+        public String upload(@RequestPart("file") MultipartFile file) {
+            return "ok";
+        }
+    }
+
+    @RestController
+    static class AmbiguousMappingController {
+
+        @GetMapping("/ambiguous")
+        @RequestMapping(path = "/ambiguous", method = RequestMethod.GET)
+        public String bad() {
+            return "bad";
+        }
+    }
+
+    @RestController
+    static class UnsupportedGenericController {
+
+        @PostMapping("/generic")
+        public String bad(@RequestBody List<? extends Number> payload) {
+            return "bad";
+        }
+    }
+
+    static class CreateOrderRequest {
+        String customerId;
+        Metadata metadata;
+    }
+
+    static class Metadata {
+        String channel;
+    }
+
+    static class OrderResponse {
+        String id;
+    }
+}

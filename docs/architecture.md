@@ -6,7 +6,8 @@ Spring MCP Generator uses a three-layer design:
 
 1. Input readers
    - Current: `OpenApiCanonicalModelReader`
-   - Future: controller/service scanners
+   - Foundation added: `SpringMvcCanonicalModelReader` with `SpringControllerScanner`
+   - Future: service scanner
 2. Canonical model
    - Core model in `spring-mcp-generator-core`
    - Independent from OpenAPI classes
@@ -22,6 +23,10 @@ Spring MCP Generator uses a three-layer design:
   - OpenAPI parsing/validation
   - optional `mcp-generator.yaml` parsing
   - mapping into canonical model
+- `spring-mcp-generator-scanner-springmvc`
+  - Spring MVC `@RestController` discovery (source or compiled inputs)
+  - request-mapped method eligibility/validation
+  - mapping discovered operations into canonical `ToolDefinition` records
 - `spring-mcp-generator-codegen`
   - deterministic generation plan
   - FreeMarker-based template rendering (`src/main/resources/templates`)
@@ -53,6 +58,23 @@ and practical outbound request verification using a lightweight mock HTTP server
 5. Response payload is normalized into `Map<String, Object>` for tool output.
 
 Current runtime delegation support targets practical v1 patterns (`GET` and `POST`) and fails fast for unsupported patterns.
+
+## Spring MVC Scanner Foundation
+
+The scanner module is intentionally a foundation, not a replacement for OpenAPI-first generation.
+
+Current support includes:
+- `@RestController` classes
+- public methods with one supported mapping annotation (`@RequestMapping`, `@GetMapping`, `@PostMapping`, `@PutMapping`, `@DeleteMapping`, `@PatchMapping`)
+- path/query parameter extraction (`@PathVariable`, `@RequestParam`)
+- request body extraction (`@RequestBody`) for supported body type shapes
+- canonical mapping into `ToolDefinition`, `InputSchema`, and `OutputSchema`
+
+Current explicit limitations include:
+- no full Maven plugin generation flow from controller scanning yet
+- no `@Controller`-first view/controller scanning path
+- no service-layer scanning
+- clear failures for unsupported patterns such as ambiguous mappings, multipart `@RequestPart`, and unsupported generic signatures
 
 ## Extension points (intentionally left for later)
 
