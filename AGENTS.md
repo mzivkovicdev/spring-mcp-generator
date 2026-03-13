@@ -199,6 +199,22 @@ If something is unsupported, fail clearly or explain the limitation in code/comm
 
 ---
 
+## Template rule
+
+All generated text-based files should use FreeMarker `.ftl` templates by default.
+
+This includes, whenever applicable:
+- XML
+- YAML
+- Markdown
+- Java source files
+- properties/config files
+
+Do not keep large generated file content inline in Java code using string concatenation, text blocks, `String.format`, `.formatted(...)`, or similar approaches unless there is a strong technical reason.
+Prefer Java code to prepare a template model and let FTL templates define the output structure.
+
+---
+
 ## Maven plugin rules
 
 The Maven plugin is a first-class deliverable.
