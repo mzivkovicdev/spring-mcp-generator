@@ -29,10 +29,12 @@ class AnalyzeServicesMojoTest {
                 package demo;
 
                 import org.springframework.stereotype.Service;
+                import dev.markozivkovic.springmcpgenerator.scannerservice.annotation.McpTool;
 
                 @Service
                 public class OrdersService {
 
+                    @McpTool
                     public String list(String status) {
                         return "ok";
                     }
@@ -47,11 +49,11 @@ class AnalyzeServicesMojoTest {
 
         assertTrue(Files.exists(report));
         String content = Files.readString(report);
-        assertTrue(content.contains("\"status\": \"SUPPORTED\""));
+        assertTrue(content.contains("\"status\": \"EXPOSED\""));
         assertTrue(content.contains("\"operationId\": \"OrdersService.list\""));
         assertTrue(content.contains("\"toolName\": \"orders_service_list\""));
         assertTrue(log.infoLines.stream().anyMatch(line ->
-                line.contains("[SUPPORTED] demo.OrdersService#list")
+                line.contains("[EXPOSED] demo.OrdersService#list")
                         && line.contains("tool=orders_service_list (OrdersService.list)")
                         && line.contains("transport=POST /services/orders_service_list")
                         && line.contains("params: status:string(required)")
@@ -68,12 +70,14 @@ class AnalyzeServicesMojoTest {
                 package demo;
 
                 import org.springframework.stereotype.Service;
+                import dev.markozivkovic.springmcpgenerator.scannerservice.annotation.McpTool;
 
                 import java.util.concurrent.CompletionStage;
 
                 @Service
                 public class AsyncService {
 
+                    @McpTool
                     public CompletionStage<String> fetch(String id) {
                         return null;
                     }
@@ -94,7 +98,7 @@ class AnalyzeServicesMojoTest {
         assertTrue(content.contains("Async/reactive"));
         assertTrue(log.warnLines.stream().anyMatch(line ->
                 line.contains("[UNSUPPORTED] demo.AsyncService#fetch")
-                        && line.contains("candidate=unresolved")
+                        && line.contains("candidate=async_service_fetch (AsyncService.fetch)")
                         && line.contains("Async/reactive")));
     }
 
@@ -109,14 +113,17 @@ class AnalyzeServicesMojoTest {
 
                 import org.springframework.context.ApplicationContext;
                 import org.springframework.stereotype.Service;
+                import dev.markozivkovic.springmcpgenerator.scannerservice.annotation.McpTool;
 
                 @Service
                 public class MixedService {
 
+                    @McpTool
                     public String ok(String status) {
                         return "ok";
                     }
 
+                    @McpTool
                     public String bad(ApplicationContext context) {
                         return context.getApplicationName();
                     }
@@ -129,14 +136,46 @@ class AnalyzeServicesMojoTest {
         mojo.execute();
 
         String content = Files.readString(report);
-        assertTrue(content.contains("\"status\": \"SUPPORTED\""));
+        assertTrue(content.contains("\"status\": \"EXPOSED\""));
         assertTrue(content.contains("\"status\": \"UNSUPPORTED\""));
         assertTrue(log.infoLines.stream().anyMatch(line ->
-                line.contains("[SUPPORTED] demo.MixedService#ok")
+                line.contains("[EXPOSED] demo.MixedService#ok")
                         && line.contains("return: string")));
         assertTrue(log.warnLines.stream().anyMatch(line ->
                 line.contains("[UNSUPPORTED] demo.MixedService#bad")
                         && line.contains("Infrastructure parameter type")));
+    }
+
+    @Test
+    void reportsNotExposedMethodsWhenNoMcpToolAnnotationPresent() throws Exception {
+        Path sourceRoot = tempDir.resolve("src-no-exposed");
+        Path packageDir = sourceRoot.resolve("demo");
+        Files.createDirectories(packageDir);
+
+        Files.writeString(packageDir.resolve("PlainService.java"), """
+                package demo;
+
+                import org.springframework.stereotype.Service;
+
+                @Service
+                public class PlainService {
+
+                    public String helper(String status) {
+                        return status;
+                    }
+                }
+                """);
+
+        Path report = tempDir.resolve("service-analysis-no-exposed.json");
+        CapturingLog log = new CapturingLog();
+        AnalyzeServicesMojo mojo = configuredMojo(sourceRoot, report, false, log);
+        mojo.execute();
+
+        String content = Files.readString(report);
+        assertTrue(content.contains("\"status\": \"NOT_EXPOSED\""));
+        assertTrue(log.infoLines.stream().anyMatch(line ->
+                line.contains("[NOT_EXPOSED] demo.PlainService#helper")
+                        && line.contains("not annotated with @McpTool")));
     }
 
     private AnalyzeServicesMojo configuredMojo(

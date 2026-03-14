@@ -19,6 +19,8 @@ import org.junit.jupiter.api.io.TempDir;
 import dev.markozivkovic.springmcpgenerator.codegen.SpringBootMcpProjectGenerator;
 import dev.markozivkovic.springmcpgenerator.core.api.GenerationFile;
 import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
+import dev.markozivkovic.springmcpgenerator.scannerservice.ServiceMethodScanner;
+import dev.markozivkovic.springmcpgenerator.scannerservice.SpringServiceCanonicalModelReader;
 import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringControllerScanner;
 import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringMvcCanonicalModelReader;
 
@@ -266,6 +268,104 @@ class GeneratorExecutionEngineIntegrationTest {
 
         int buildExitCode = runMavenBuild(output, tempDir.resolve("generated-m2-controllers"));
         assertEquals(0, buildExitCode, "Controller-generated project build failed. See stderr/stdout in test logs.");
+    }
+
+    @Test
+    void runsServiceDrivenGenerationFlowAndBuildsGeneratedProject() throws Exception {
+        Path sourceRoot = tempDir.resolve("service-sources");
+        Path config = tempDir.resolve("service-overrides.yaml");
+        Path packageDir = sourceRoot.resolve("demo");
+        Files.createDirectories(packageDir);
+
+        Files.writeString(packageDir.resolve("OrdersService.java"), """
+                package demo;
+
+                import org.springframework.stereotype.Service;
+                import dev.markozivkovic.springmcpgenerator.scannerservice.annotation.McpTool;
+
+                @Service
+                public class OrdersService {
+
+                    @McpTool
+                    public OrderResponse getOrder(String orderId, boolean includeHistory) {
+                        return new OrderResponse();
+                    }
+
+                    @McpTool
+                    public OrderResponse createOrder(CreateOrderRequest request) {
+                        return new OrderResponse();
+                    }
+                }
+
+                class CreateOrderRequest {
+                    String customerId;
+                    Metadata metadata;
+                }
+
+                class Metadata {
+                    String channel;
+                }
+
+                class OrderResponse {
+                    String id;
+                }
+                """);
+        Files.writeString(config, """
+                mcp:
+                  tools:
+                    - operationId: OrdersService.createOrder
+                      exposure:
+                        exposed: false
+                        level: internal
+                      authRequired: true
+                      audit:
+                        enabled: true
+                        maskFields: [request.customerId]
+                    - operationId: OrdersService.getOrder
+                      enabled: true
+                """);
+
+        Path output = tempDir.resolve("generated-from-services");
+        GeneratorExecutionRequest request = new GeneratorExecutionRequest(
+                sourceRoot,
+                config,
+                output,
+                new GeneratorProjectSpec(
+                        "dev.markozivkovic",
+                        "service-mcp-server",
+                        "0.1.0-SNAPSHOT",
+                        "dev.markozivkovic.generated.services",
+                        "Service MCP Server",
+                        "Generated from Spring service methods"
+                )
+        );
+
+        GeneratorExecutionEngine engine = new GeneratorExecutionEngine(
+                new SpringServiceCanonicalModelReader(new ServiceMethodScanner(), "source", true),
+                new SpringBootMcpProjectGenerator()
+        );
+        engine.generate(request);
+
+        assertTrue(Files.exists(output.resolve("pom.xml")));
+        assertTrue(Files.exists(output.resolve("README.md")));
+        assertTrue(Files.exists(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/services/client/UpstreamApiClient.java")));
+        assertTrue(Files.exists(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/services/tools/OrdersServiceCreateOrderToolHandler.java")));
+        assertTrue(Files.exists(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/services/tools/OrdersServiceGetOrderToolHandler.java")));
+
+        String clientContent = Files.readString(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/services/client/UpstreamApiClient.java"));
+        String createHandlerContent = Files.readString(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/services/tools/OrdersServiceCreateOrderToolHandler.java"));
+        assertTrue(clientContent.contains("case \"OrdersService.createOrder\" -> ordersServiceCreateOrder(safeInput);"));
+        assertTrue(clientContent.contains("case \"OrdersService.getOrder\" -> ordersServiceGetOrder(safeInput);"));
+        assertTrue(createHandlerContent.contains("\"internal\""));
+        assertTrue(createHandlerContent.contains("List.of(\"request.customerId\")"));
+
+        int buildExitCode = runMavenBuild(output, tempDir.resolve("generated-m2-services"));
+        assertEquals(0, buildExitCode, "Service-generated project build failed. See stderr/stdout in test logs.");
     }
 
     @Test

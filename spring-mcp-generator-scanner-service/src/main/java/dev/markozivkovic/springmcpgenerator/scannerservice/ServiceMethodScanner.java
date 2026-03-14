@@ -44,6 +44,8 @@ import dev.markozivkovic.springmcpgenerator.core.model.OutputSchema;
 import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
 import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
 import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
+import dev.markozivkovic.springmcpgenerator.scannerservice.annotation.McpTool;
+import dev.markozivkovic.springmcpgenerator.scannerservice.annotation.McpToolService;
 
 /**
  * Foundation scanner for discovering Spring {@code @Service} methods and mapping
@@ -124,6 +126,7 @@ public class ServiceMethodScanner {
         List<ServiceMethodAnalysis> methods = new ArrayList<>();
 
         for (Class<?> serviceClass : services) {
+            McpToolService classAnnotation = serviceClass.getAnnotation(McpToolService.class);
             List<Method> publicMethods = Arrays.stream(serviceClass.getDeclaredMethods())
                     .filter(method -> Modifier.isPublic(method.getModifiers()))
                     .filter(method -> !Modifier.isStatic(method.getModifiers()))
@@ -135,13 +138,48 @@ public class ServiceMethodScanner {
                     .toList();
 
             for (Method method : publicMethods) {
+                String operationId = serviceClass.getSimpleName() + "." + method.getName();
+                String defaultToolName = deriveToolName(operationId);
+                String defaultPath = "/services/" + defaultToolName;
+                McpTool methodAnnotation = method.getAnnotation(McpTool.class);
+
+                if (methodAnnotation == null) {
+                    methods.add(notExposedMethod(
+                            serviceClass,
+                            method,
+                            operationId,
+                            defaultToolName,
+                            VIRTUAL_HTTP_METHOD,
+                            defaultPath,
+                            "Method is not annotated with @McpTool."
+                    ));
+                    continue;
+                }
+
+                if (!methodAnnotation.enabled()) {
+                    methods.add(notExposedMethod(
+                            serviceClass,
+                            method,
+                            operationId,
+                            defaultToolName,
+                            VIRTUAL_HTTP_METHOD,
+                            defaultPath,
+                            "Method is annotated with @McpTool but disabled via enabled=false."
+                    ));
+                    continue;
+                }
+
+                String candidateToolName = defaultToolName;
+                String candidatePath = defaultPath;
                 try {
-                    String operationId = serviceClass.getSimpleName() + "." + method.getName();
-                    String toolName = deriveToolName(operationId);
+                    String toolName = resolveToolName(operationId, methodAnnotation, serviceClass, method);
                     String path = "/services/" + toolName;
+                    candidateToolName = toolName;
+                    candidatePath = path;
                     List<SchemaField> inputFields = mapInputSchema(method, serviceClass);
                     OutputSchema outputSchema = mapOutputSchema(method, serviceClass);
-                    String description = "Discovered from service " + serviceClass.getName() + "#" + method.getName();
+                    String description = resolveDescription(serviceClass, method, methodAnnotation);
+                    List<String> tags = resolveTags(serviceClass, classAnnotation, methodAnnotation, method);
 
                     ToolDefinition tool = new ToolDefinition(
                             operationId,
@@ -150,7 +188,7 @@ public class ServiceMethodScanner {
                             VIRTUAL_HTTP_METHOD,
                             path,
                             true,
-                            List.of(serviceClass.getSimpleName(), "service"),
+                            tags,
                             new InputSchema(inputFields),
                             outputSchema,
                             null,
@@ -171,7 +209,15 @@ public class ServiceMethodScanner {
                             tool
                     ));
                 } catch (GeneratorValidationException e) {
-                    methods.add(unsupportedMethod(serviceClass, method, null, null, null, null, e.getMessage()));
+                    methods.add(unsupportedMethod(
+                            serviceClass,
+                            method,
+                            operationId,
+                            candidateToolName,
+                            VIRTUAL_HTTP_METHOD,
+                            candidatePath,
+                            e.getMessage()
+                    ));
                 }
             }
         }
@@ -179,13 +225,13 @@ public class ServiceMethodScanner {
         markDuplicateErrors(candidates, OperationCandidate::operationId,
                 "Duplicate operation identity derived from service methods: ");
         markDuplicateErrors(candidates, OperationCandidate::toolName,
-                "Duplicate derived tool name from service scanning: ");
+                "Duplicate derived tool name from exposed service methods: ");
 
         List<ToolDefinition> supportedTools = new ArrayList<>();
         for (OperationCandidate candidate : candidates) {
             if (candidate.errors().isEmpty()) {
                 supportedTools.add(candidate.tool());
-                methods.add(supportedMethod(candidate));
+                methods.add(exposedMethod(candidate));
             } else {
                 methods.add(unsupportedMethod(
                         candidate.serviceClass(),
@@ -205,6 +251,74 @@ public class ServiceMethodScanner {
         supportedTools.sort(Comparator.comparing(ToolDefinition::toolName));
 
         return new ServiceScanReport(List.copyOf(methods), List.copyOf(supportedTools));
+    }
+
+    private String resolveToolName(
+            String operationId,
+            McpTool annotation,
+            Class<?> serviceClass,
+            Method method
+    ) {
+        String configuredName = annotation.name();
+        if (configuredName == null || configuredName.isBlank()) {
+            return deriveToolName(operationId);
+        }
+        String normalized = configuredName.trim();
+        if (!TOOL_NAME_PATTERN.matcher(normalized).matches()) {
+            throw unsupported(serviceClass, method,
+                    "Invalid @McpTool(name) value '" + configuredName + "'. Tool names must match pattern: "
+                            + TOOL_NAME_PATTERN.pattern());
+        }
+        return normalized;
+    }
+
+    private String resolveDescription(Class<?> serviceClass, Method method, McpTool annotation) {
+        String configuredDescription = annotation.description();
+        if (configuredDescription != null && !configuredDescription.isBlank()) {
+            return configuredDescription.trim();
+        }
+        return "Discovered from service " + serviceClass.getName() + "#" + method.getName();
+    }
+
+    private List<String> resolveTags(
+            Class<?> serviceClass,
+            McpToolService classAnnotation,
+            McpTool methodAnnotation,
+            Method method
+    ) {
+        LinkedHashSet<String> orderedTags = new LinkedHashSet<>();
+        orderedTags.add(serviceClass.getSimpleName());
+        orderedTags.add("service");
+
+        if (classAnnotation != null) {
+            for (String tag : normalizeTags(classAnnotation.tags(), serviceClass, method, "@McpToolService(tags)")) {
+                orderedTags.add(tag);
+            }
+        }
+        for (String tag : normalizeTags(methodAnnotation.tags(), serviceClass, method, "@McpTool(tags)")) {
+            orderedTags.add(tag);
+        }
+
+        return List.copyOf(orderedTags);
+    }
+
+    private List<String> normalizeTags(
+            String[] rawTags,
+            Class<?> serviceClass,
+            Method method,
+            String source
+    ) {
+        if (rawTags == null || rawTags.length == 0) {
+            return List.of();
+        }
+        List<String> normalized = new ArrayList<>();
+        for (String tag : rawTags) {
+            if (tag == null || tag.isBlank()) {
+                throw unsupported(serviceClass, method, source + " must not contain blank values.");
+            }
+            normalized.add(tag.trim());
+        }
+        return List.copyOf(normalized);
     }
 
     private void compileSourceFiles(List<Path> sourceFiles, Path outputDirectory) {
@@ -718,10 +832,12 @@ public class ServiceMethodScanner {
     }
 
     private List<ToolDefinition> failIfUnsupportedOrEmpty(ServiceScanReport report) {
-        long unsupportedCount = report.methods().stream().filter(method -> !method.supported()).count();
+        long unsupportedCount = report.methods().stream()
+                .filter(method -> method.status() == MethodStatus.UNSUPPORTED)
+                .count();
         if (unsupportedCount > 0) {
             String firstUnsupported = report.methods().stream()
-                    .filter(method -> !method.supported())
+                    .filter(method -> method.status() == MethodStatus.UNSUPPORTED)
                     .findFirst()
                     .map(method -> method.serviceClass() + "#" + method.methodSignature() + ": " + method.detail())
                     .orElse("Unknown unsupported service pattern.");
@@ -729,7 +845,7 @@ public class ServiceMethodScanner {
                     + " unsupported method(s). First issue: " + firstUnsupported);
         }
         if (report.supportedTools().isEmpty()) {
-            throw new GeneratorValidationException("No eligible public methods found in @Service classes.");
+            throw new GeneratorValidationException("No exposed service methods found. Annotate methods with @McpTool.");
         }
         return report.supportedTools();
     }
@@ -755,7 +871,7 @@ public class ServiceMethodScanner {
         }
     }
 
-    private ServiceMethodAnalysis supportedMethod(OperationCandidate candidate) {
+    private ServiceMethodAnalysis exposedMethod(OperationCandidate candidate) {
         return new ServiceMethodAnalysis(
                 candidate.serviceClass().getName(),
                 candidate.method().toGenericString(),
@@ -763,10 +879,33 @@ public class ServiceMethodScanner {
                 candidate.toolName(),
                 candidate.httpMethod(),
                 candidate.path(),
-                true,
-                "SUPPORTED",
+                MethodStatus.EXPOSED,
+                "Method is eligible for MCP exposure.",
                 List.copyOf(candidate.inputFields()),
                 candidate.outputSchema()
+        );
+    }
+
+    private ServiceMethodAnalysis notExposedMethod(
+            Class<?> serviceClass,
+            Method method,
+            String operationId,
+            String toolName,
+            String httpMethod,
+            String path,
+            String detail
+    ) {
+        return new ServiceMethodAnalysis(
+                serviceClass.getName(),
+                method.toGenericString(),
+                operationId,
+                toolName,
+                httpMethod,
+                path,
+                MethodStatus.NOT_EXPOSED,
+                detail,
+                List.of(),
+                null
         );
     }
 
@@ -786,7 +925,7 @@ public class ServiceMethodScanner {
                 toolName,
                 httpMethod,
                 path,
-                false,
+                MethodStatus.UNSUPPORTED,
                 detail,
                 List.of(),
                 null
@@ -828,11 +967,24 @@ public class ServiceMethodScanner {
             String toolName,
             String httpMethod,
             String path,
-            boolean supported,
+            MethodStatus status,
             String detail,
             List<SchemaField> inputFields,
             OutputSchema outputSchema
     ) {
+        public boolean supported() {
+            return status != MethodStatus.UNSUPPORTED;
+        }
+
+        public boolean exposed() {
+            return status == MethodStatus.EXPOSED;
+        }
+    }
+
+    public enum MethodStatus {
+        EXPOSED,
+        NOT_EXPOSED,
+        UNSUPPORTED
     }
 
     public record ServiceScanReport(

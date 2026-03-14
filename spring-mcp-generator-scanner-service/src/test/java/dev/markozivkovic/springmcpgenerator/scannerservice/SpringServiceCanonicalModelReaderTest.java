@@ -141,6 +141,28 @@ class SpringServiceCanonicalModelReaderTest {
     }
 
     @Test
+    void failsWhenServiceOverrideReferencesNotExposedOperation() throws Exception {
+        Path sourceRoot = createSourceRootWithSingleSupportedService();
+        Path config = tempDir.resolve("mcp-generator-not-exposed.yaml");
+        Files.writeString(config, """
+                mcp:
+                  tools:
+                    - operationId: OrdersService.hidden
+                      enabled: true
+                """);
+
+        SpringServiceCanonicalModelReader reader = new SpringServiceCanonicalModelReader(
+                new ServiceMethodScanner(),
+                "source",
+                true
+        );
+
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+                () -> reader.read(sourceRoot, config, defaults()));
+        assertTrue(ex.getMessage().contains("not exposed"));
+    }
+
+    @Test
     void rejectsUnknownScanMode() {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> new SpringServiceCanonicalModelReader(new ServiceMethodScanner(), "bad-mode", true));
@@ -156,12 +178,18 @@ class SpringServiceCanonicalModelReaderTest {
                 package demo;
 
                 import org.springframework.stereotype.Service;
+                import dev.markozivkovic.springmcpgenerator.scannerservice.annotation.McpTool;
 
                 @Service
                 public class OrdersService {
 
+                    @McpTool
                     public String list(String status) {
                         return "ok";
+                    }
+
+                    public String hidden(String internal) {
+                        return internal;
                     }
                 }
                 """);
@@ -178,14 +206,17 @@ class SpringServiceCanonicalModelReaderTest {
 
                 import org.springframework.context.ApplicationContext;
                 import org.springframework.stereotype.Service;
+                import dev.markozivkovic.springmcpgenerator.scannerservice.annotation.McpTool;
 
                 @Service
                 public class MixedService {
 
+                    @McpTool
                     public String ok(String status) {
                         return "ok";
                     }
 
+                    @McpTool
                     public String bad(ApplicationContext context) {
                         return context.getApplicationName();
                     }

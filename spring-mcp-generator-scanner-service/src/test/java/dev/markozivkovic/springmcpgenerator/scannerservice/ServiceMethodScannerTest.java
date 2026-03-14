@@ -22,6 +22,8 @@ import dev.markozivkovic.springmcpgenerator.core.model.GeneratorSpec;
 import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
 import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
 import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
+import dev.markozivkovic.springmcpgenerator.scannerservice.annotation.McpTool;
+import dev.markozivkovic.springmcpgenerator.scannerservice.annotation.McpToolService;
 
 class ServiceMethodScannerTest {
 
@@ -84,19 +86,50 @@ class ServiceMethodScannerTest {
     }
 
     @Test
-    void analyzeReportContainsSupportedAndUnsupportedMethods() {
+    void analyzeReportContainsExposedNotExposedAndUnsupportedMethods() {
         ServiceMethodScanner scanner = new ServiceMethodScanner();
 
         ServiceMethodScanner.ServiceScanReport report = scanner.analyzeServiceClasses(List.of(MixedSupportService.class));
 
-        assertEquals(2, report.methods().size());
+        assertEquals(3, report.methods().size());
         assertEquals(1, report.supportedTools().size());
         assertEquals("MixedSupportService.ok", report.supportedTools().get(0).operationId());
 
-        long unsupportedCount = report.methods().stream().filter(method -> !method.supported()).count();
+        long unsupportedCount = report.methods().stream()
+                .filter(method -> method.status() == ServiceMethodScanner.MethodStatus.UNSUPPORTED)
+                .count();
         assertEquals(1, unsupportedCount);
         assertTrue(report.methods().stream()
-                .anyMatch(method -> !method.supported() && method.detail().contains("Infrastructure parameter type")));
+                .anyMatch(method -> method.status() == ServiceMethodScanner.MethodStatus.UNSUPPORTED
+                        && method.detail().contains("Infrastructure parameter type")));
+        assertTrue(report.methods().stream()
+                .anyMatch(method -> method.status() == ServiceMethodScanner.MethodStatus.NOT_EXPOSED
+                        && method.detail().contains("not annotated with @McpTool")));
+        assertTrue(report.methods().stream()
+                .anyMatch(method -> method.status() == ServiceMethodScanner.MethodStatus.EXPOSED));
+    }
+
+    @Test
+    void mapsAnnotationMetadataIntoToolDefinition() {
+        ServiceMethodScanner scanner = new ServiceMethodScanner();
+
+        List<ToolDefinition> tools = scanner.scanServiceClasses(List.of(AnnotatedMetadataService.class));
+
+        assertEquals(1, tools.size());
+        ToolDefinition tool = tools.get(0);
+        assertEquals("create_invoice", tool.toolName());
+        assertEquals("Create invoice operation", tool.description());
+        assertEquals(List.of("AnnotatedMetadataService", "service", "billing", "internal", "write"), tool.tags());
+    }
+
+    @Test
+    void failsForInvalidAnnotatedToolName() {
+        ServiceMethodScanner scanner = new ServiceMethodScanner();
+
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+                () -> scanner.scanServiceClasses(List.of(InvalidAnnotationNameService.class)));
+
+        assertTrue(ex.getMessage().contains("Invalid @McpTool(name)"));
     }
 
     @Test
@@ -109,10 +142,12 @@ class ServiceMethodScannerTest {
                 package demo;
 
                 import org.springframework.stereotype.Service;
+                import dev.markozivkovic.springmcpgenerator.scannerservice.annotation.McpTool;
 
                 @Service
                 public class BillingService {
 
+                    @McpTool
                     public Receipt charge(ChargeRequest request) {
                         return new Receipt();
                     }
@@ -165,14 +200,17 @@ class ServiceMethodScannerTest {
     @Service
     static class OrdersService {
 
+        @McpTool
         public OrderResponse getOrder(String orderId, boolean includeHistory) {
             return new OrderResponse();
         }
 
+        @McpTool
         public OrderResponse createOrder(CreateOrderRequest request, java.util.Optional<String> traceId) {
             return new OrderResponse();
         }
 
+        @McpTool
         public void archiveOrder(String orderId) {
         }
     }
@@ -180,10 +218,12 @@ class ServiceMethodScannerTest {
     @Service
     static class OverloadedService {
 
+        @McpTool
         public String find(String id) {
             return id;
         }
 
+        @McpTool
         public String find(long id) {
             return String.valueOf(id);
         }
@@ -192,6 +232,7 @@ class ServiceMethodScannerTest {
     @Service
     static class UnsupportedAsyncService {
 
+        @McpTool
         public CompletionStage<String> fetch(String id) {
             return null;
         }
@@ -200,12 +241,37 @@ class ServiceMethodScannerTest {
     @Service
     static class MixedSupportService {
 
+        @McpTool
         public String ok(String name) {
             return name;
         }
 
+        @McpTool
         public String bad(ApplicationContext context) {
             return context.getApplicationName();
+        }
+
+        public String helper(String value) {
+            return value;
+        }
+    }
+
+    @Service
+    @McpToolService(tags = {"billing", "internal"})
+    static class AnnotatedMetadataService {
+
+        @McpTool(name = "create_invoice", description = "Create invoice operation", tags = {"write"})
+        public String create(String customerId) {
+            return customerId;
+        }
+    }
+
+    @Service
+    static class InvalidAnnotationNameService {
+
+        @McpTool(name = "Create Invoice")
+        public String create(String customerId) {
+            return customerId;
         }
     }
 

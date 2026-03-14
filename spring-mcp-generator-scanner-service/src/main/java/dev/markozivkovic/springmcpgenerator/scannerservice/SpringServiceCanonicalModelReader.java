@@ -78,10 +78,12 @@ public class SpringServiceCanonicalModelReader implements CanonicalModelReader {
         GeneratorProjectSpec projectSpec = mergeProjectSpec(defaults, overrides.generator());
 
         ServiceMethodScanner.ServiceScanReport report = scan(primaryInput);
-        long unsupportedCount = report.methods().stream().filter(method -> !method.supported()).count();
+        long unsupportedCount = report.methods().stream()
+                .filter(method -> method.status() == ServiceMethodScanner.MethodStatus.UNSUPPORTED)
+                .count();
         if (unsupportedCount > 0 && failOnUnsupported) {
             String firstUnsupported = report.methods().stream()
-                    .filter(method -> !method.supported())
+                    .filter(method -> method.status() == ServiceMethodScanner.MethodStatus.UNSUPPORTED)
                     .findFirst()
                     .map(method -> method.serviceClass() + "#" + method.methodSignature() + ": " + method.detail())
                     .orElse("Unknown unsupported service pattern.");
@@ -90,11 +92,11 @@ public class SpringServiceCanonicalModelReader implements CanonicalModelReader {
         }
 
         validateOverrideReferences(overrides, report);
+        if (report.supportedTools().isEmpty()) {
+            throw new GeneratorValidationException("No exposed service methods found. Annotate methods with @McpTool.");
+        }
 
         List<ToolDefinition> tools = TOOL_OVERRIDE_APPLIER.apply(report.supportedTools(), overrides);
-        if (tools.isEmpty()) {
-            throw new GeneratorValidationException("No eligible public methods found in @Service classes.");
-        }
 
         String serverName = pick(overrides.mcp().server().name(), projectSpec.artifactId());
         String serverVersion = pick(overrides.mcp().server().version(), projectSpec.version());
@@ -155,7 +157,12 @@ public class SpringServiceCanonicalModelReader implements CanonicalModelReader {
                 .collect(java.util.stream.Collectors.toSet());
 
         Set<String> unsupportedOperationIds = report.methods().stream()
-                .filter(method -> !method.supported())
+                .filter(method -> method.status() == ServiceMethodScanner.MethodStatus.UNSUPPORTED)
+                .map(ServiceMethodScanner.ServiceMethodAnalysis::operationId)
+                .filter(Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+        Set<String> notExposedOperationIds = report.methods().stream()
+                .filter(method -> method.status() == ServiceMethodScanner.MethodStatus.NOT_EXPOSED)
                 .map(ServiceMethodScanner.ServiceMethodAnalysis::operationId)
                 .filter(Objects::nonNull)
                 .collect(java.util.stream.Collectors.toSet());
@@ -164,6 +171,10 @@ public class SpringServiceCanonicalModelReader implements CanonicalModelReader {
             if (unsupportedOperationIds.contains(overrideOperationId)) {
                 throw new GeneratorValidationException("Override references unsupported service operationId: "
                         + overrideOperationId + ". Fix scanner issues or remove that override.");
+            }
+            if (notExposedOperationIds.contains(overrideOperationId)) {
+                throw new GeneratorValidationException("Override references service operationId that is not exposed: "
+                        + overrideOperationId + ". Annotate the method with @McpTool or remove that override.");
             }
         }
         TOOL_OVERRIDE_APPLIER.validateOverrideReferences(supportedOperationIds, overrides);

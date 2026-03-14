@@ -231,7 +231,7 @@ class SpringBootMcpProjectGeneratorTest {
                 ))));
 
         assertTrue(ex.getMessage().contains("unsupported input source"));
-        assertTrue(ex.getMessage().contains("Supported in this iteration: path, query, requestBody"));
+        assertTrue(ex.getMessage().contains("Supported in this iteration: path, query, requestBody, argument"));
     }
 
     private GeneratorSpec specWithCrudTools() {

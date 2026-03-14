@@ -59,8 +59,13 @@ public class AnalyzeServicesMojo extends AbstractGeneratorMojo {
             );
             ServiceMethodScanner.ServiceScanReport report = analyze(scanner, input);
 
-            long supportedCount = report.methods().stream().filter(ServiceMethodScanner.ServiceMethodAnalysis::supported).count();
-            long unsupportedCount = report.methods().size() - supportedCount;
+            long exposedCount = report.methods().stream().filter(ServiceMethodScanner.ServiceMethodAnalysis::exposed).count();
+            long unsupportedCount = report.methods().stream()
+                    .filter(method -> method.status() == ServiceMethodScanner.MethodStatus.UNSUPPORTED)
+                    .count();
+            long notExposedCount = report.methods().stream()
+                    .filter(method -> method.status() == ServiceMethodScanner.MethodStatus.NOT_EXPOSED)
+                    .count();
             int serviceCount = countServices(report);
 
             getLog().info("Service analysis complete.");
@@ -68,7 +73,8 @@ public class AnalyzeServicesMojo extends AbstractGeneratorMojo {
             getLog().info("Scan mode: " + input.mode());
             getLog().info("Services discovered: " + serviceCount);
             getLog().info("Mapped methods: " + report.methods().size());
-            getLog().info("Supported methods: " + supportedCount);
+            getLog().info("Exposed methods: " + exposedCount);
+            getLog().info("Not exposed methods: " + notExposedCount);
             getLog().info("Unsupported methods: " + unsupportedCount);
 
             report.methods().stream()
@@ -81,14 +87,20 @@ public class AnalyzeServicesMojo extends AbstractGeneratorMojo {
                     })
                     .forEach(method -> {
                         String methodName = methodName(method.methodSignature());
-                        if (method.supported()) {
+                        if (method.status() == ServiceMethodScanner.MethodStatus.EXPOSED) {
                             String parameterSummary = formatParameters(method.inputFields());
                             String returnSummary = formatReturnType(method.outputSchema());
-                            getLog().info(" [SUPPORTED] " + method.serviceClass() + "#" + methodName
+                            getLog().info(" [EXPOSED] " + method.serviceClass() + "#" + methodName
                                     + " | tool=" + method.toolName() + " (" + method.operationId() + ")"
                                     + " | transport=" + method.httpMethod() + " " + method.path()
                                     + " | params: " + parameterSummary
                                     + " | return: " + returnSummary);
+                        } else if (method.status() == ServiceMethodScanner.MethodStatus.NOT_EXPOSED) {
+                            String candidate = method.operationId() == null || method.toolName() == null
+                                    ? "candidate=unresolved"
+                                    : "candidate=" + method.toolName() + " (" + method.operationId() + ")";
+                            getLog().info(" [NOT_EXPOSED] " + method.serviceClass() + "#" + methodName
+                                    + " | " + candidate + " | reason: " + method.detail());
                         } else {
                             String candidate = method.operationId() == null || method.toolName() == null
                                     ? "candidate=unresolved"
@@ -104,7 +116,7 @@ public class AnalyzeServicesMojo extends AbstractGeneratorMojo {
 
             if (unsupportedCount > 0 && failOnUnsupported) {
                 String firstUnsupported = report.methods().stream()
-                        .filter(method -> !method.supported())
+                        .filter(method -> method.status() == ServiceMethodScanner.MethodStatus.UNSUPPORTED)
                         .findFirst()
                         .map(method -> method.serviceClass() + "#" + methodName(method.methodSignature()) + ": " + method.detail())
                         .orElse("Unknown unsupported service pattern.");

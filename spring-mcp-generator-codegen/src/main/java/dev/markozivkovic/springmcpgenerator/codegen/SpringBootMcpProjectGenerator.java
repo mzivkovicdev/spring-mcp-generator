@@ -33,7 +33,7 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
     private static final Set<String> SUPPORTED_RUNTIME_REQUEST_BODY_METHODS = Set.of("POST", "PUT", "PATCH");
     private static final String SUPPORTED_RUNTIME_HTTP_METHODS_TEXT = "GET, POST, PUT, PATCH, DELETE";
     private static final String SUPPORTED_RUNTIME_REQUEST_BODY_METHODS_TEXT = "POST, PUT, PATCH";
-    private static final Set<String> SUPPORTED_RUNTIME_INPUT_SOURCES = Set.of("path", "query", "requestBody");
+    private static final Set<String> SUPPORTED_RUNTIME_INPUT_SOURCES = Set.of("path", "query", "requestBody", "argument");
 
     private final TemplateRenderer templateRenderer;
 
@@ -255,7 +255,7 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
             if (!SUPPORTED_RUNTIME_INPUT_SOURCES.contains(source)) {
                 throw new GeneratorValidationException("Operation " + tool.operationId()
                         + " uses unsupported input source for generated runtime delegation: " + source
-                        + ". Supported in this iteration: path, query, requestBody.");
+                        + ". Supported in this iteration: path, query, requestBody, argument.");
             }
 
             switch (source) {
@@ -267,6 +267,15 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
                                 + " uses requestBody with HTTP method " + method
                                 + ", which is not supported by generated runtime delegation in this iteration."
                                 + " Supported requestBody HTTP methods: " + SUPPORTED_RUNTIME_REQUEST_BODY_METHODS_TEXT + ".");
+                    }
+                    bodyFields.add(toClientBodyField(field));
+                }
+                case "argument" -> {
+                    if (!SUPPORTED_RUNTIME_REQUEST_BODY_METHODS.contains(method)) {
+                        throw new GeneratorValidationException("Operation " + tool.operationId()
+                                + " uses argument input with HTTP method " + method
+                                + ", which is not supported by generated runtime delegation in this iteration."
+                                + " Supported argument HTTP methods: " + SUPPORTED_RUNTIME_REQUEST_BODY_METHODS_TEXT + ".");
                     }
                     bodyFields.add(toClientBodyField(field));
                 }

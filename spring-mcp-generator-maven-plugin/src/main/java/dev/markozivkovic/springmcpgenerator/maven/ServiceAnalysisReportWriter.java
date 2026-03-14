@@ -22,8 +22,13 @@ final class ServiceAnalysisReportWriter {
             String mode,
             int serviceCount
     ) {
-        long supported = report.methods().stream().filter(ServiceMethodScanner.ServiceMethodAnalysis::supported).count();
-        long unsupported = report.methods().size() - supported;
+        long exposed = report.methods().stream().filter(ServiceMethodScanner.ServiceMethodAnalysis::exposed).count();
+        long notExposed = report.methods().stream()
+                .filter(method -> method.status() == ServiceMethodScanner.MethodStatus.NOT_EXPOSED)
+                .count();
+        long unsupported = report.methods().stream()
+                .filter(method -> method.status() == ServiceMethodScanner.MethodStatus.UNSUPPORTED)
+                .count();
 
         StringBuilder builder = new StringBuilder();
         builder.append("{\n");
@@ -32,7 +37,8 @@ final class ServiceAnalysisReportWriter {
         appendLine(builder, 1, "\"servicesDiscovered\": " + serviceCount + ",");
         appendLine(builder, 1, "\"summary\": {");
         appendLine(builder, 2, "\"methodsTotal\": " + report.methods().size() + ",");
-        appendLine(builder, 2, "\"supported\": " + supported + ",");
+        appendLine(builder, 2, "\"exposed\": " + exposed + ",");
+        appendLine(builder, 2, "\"notExposed\": " + notExposed + ",");
         appendLine(builder, 2, "\"unsupported\": " + unsupported);
         appendLine(builder, 1, "},");
         appendLine(builder, 1, "\"methods\": [");
@@ -48,7 +54,7 @@ final class ServiceAnalysisReportWriter {
             appendLine(builder, 2, "{");
             appendLine(builder, 3, "\"serviceClass\": \"" + escape(method.serviceClass()) + "\",");
             appendLine(builder, 3, "\"methodSignature\": \"" + escape(method.methodSignature()) + "\",");
-            appendLine(builder, 3, "\"status\": \"" + (method.supported() ? "SUPPORTED" : "UNSUPPORTED") + "\",");
+            appendLine(builder, 3, "\"status\": \"" + method.status().name() + "\",");
             appendLine(builder, 3, "\"detail\": \"" + escape(method.detail()) + "\",");
             appendNullable(builder, 3, "operationId", method.operationId(), true);
             appendNullable(builder, 3, "toolName", method.toolName(), true);
