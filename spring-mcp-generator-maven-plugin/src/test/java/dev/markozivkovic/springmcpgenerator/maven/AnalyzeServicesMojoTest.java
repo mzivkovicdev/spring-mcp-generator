@@ -6,8 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.apache.maven.plugin.MojoFailureException;
+import org.apache.maven.plugin.logging.Log;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -37,8 +40,9 @@ class AnalyzeServicesMojoTest {
                 """);
 
         Path report = tempDir.resolve("service-analysis.json");
+        CapturingLog log = new CapturingLog();
 
-        AnalyzeServicesMojo mojo = configuredMojo(sourceRoot, report, true);
+        AnalyzeServicesMojo mojo = configuredMojo(sourceRoot, report, true, log);
         mojo.execute();
 
         assertTrue(Files.exists(report));
@@ -46,6 +50,12 @@ class AnalyzeServicesMojoTest {
         assertTrue(content.contains("\"status\": \"SUPPORTED\""));
         assertTrue(content.contains("\"operationId\": \"OrdersService.list\""));
         assertTrue(content.contains("\"toolName\": \"orders_service_list\""));
+        assertTrue(log.infoLines.stream().anyMatch(line ->
+                line.contains("[SUPPORTED] demo.OrdersService#list")
+                        && line.contains("tool=orders_service_list (OrdersService.list)")
+                        && line.contains("transport=POST /services/orders_service_list")
+                        && line.contains("params: status:string(required)")
+                        && line.contains("return: string")));
     }
 
     @Test
@@ -71,15 +81,21 @@ class AnalyzeServicesMojoTest {
                 """);
 
         Path report = tempDir.resolve("service-analysis.json");
-        AnalyzeServicesMojo mojo = configuredMojo(sourceRoot, report, true);
+        CapturingLog log = new CapturingLog();
+        AnalyzeServicesMojo mojo = configuredMojo(sourceRoot, report, true, log);
 
         MojoFailureException ex = assertThrows(MojoFailureException.class, mojo::execute);
         assertTrue(ex.getMessage().contains("unsupported patterns"));
+        assertTrue(ex.getMessage().contains("Async/reactive"));
 
         assertTrue(Files.exists(report));
         String content = Files.readString(report);
         assertTrue(content.contains("\"status\": \"UNSUPPORTED\""));
         assertTrue(content.contains("Async/reactive"));
+        assertTrue(log.warnLines.stream().anyMatch(line ->
+                line.contains("[UNSUPPORTED] demo.AsyncService#fetch")
+                        && line.contains("candidate=unresolved")
+                        && line.contains("Async/reactive")));
     }
 
     @Test
@@ -108,15 +124,27 @@ class AnalyzeServicesMojoTest {
                 """);
 
         Path report = tempDir.resolve("service-analysis.json");
-        AnalyzeServicesMojo mojo = configuredMojo(sourceRoot, report, false);
+        CapturingLog log = new CapturingLog();
+        AnalyzeServicesMojo mojo = configuredMojo(sourceRoot, report, false, log);
         mojo.execute();
 
         String content = Files.readString(report);
         assertTrue(content.contains("\"status\": \"SUPPORTED\""));
         assertTrue(content.contains("\"status\": \"UNSUPPORTED\""));
+        assertTrue(log.infoLines.stream().anyMatch(line ->
+                line.contains("[SUPPORTED] demo.MixedService#ok")
+                        && line.contains("return: string")));
+        assertTrue(log.warnLines.stream().anyMatch(line ->
+                line.contains("[UNSUPPORTED] demo.MixedService#bad")
+                        && line.contains("Infrastructure parameter type")));
     }
 
-    private AnalyzeServicesMojo configuredMojo(Path sourceRoot, Path reportPath, boolean failOnUnsupported) throws Exception {
+    private AnalyzeServicesMojo configuredMojo(
+            Path sourceRoot,
+            Path reportPath,
+            boolean failOnUnsupported,
+            CapturingLog log
+    ) throws Exception {
         AnalyzeServicesMojo mojo = new AnalyzeServicesMojo();
 
         setField(mojo, "serviceScanPath", sourceRoot.toFile());
@@ -129,8 +157,90 @@ class AnalyzeServicesMojoTest {
 
         // Keep defaults for unrelated OpenAPI generation parameters.
         setField(mojo, "outputDirectory", tempDir.resolve("generated").toFile());
+        if (log != null) {
+            mojo.setLog(log);
+        }
 
         return mojo;
+    }
+
+    private static final class CapturingLog implements Log {
+        private final List<String> infoLines = new ArrayList<>();
+        private final List<String> warnLines = new ArrayList<>();
+
+        @Override
+        public boolean isDebugEnabled() {
+            return false;
+        }
+
+        @Override
+        public void debug(CharSequence content) {
+        }
+
+        @Override
+        public void debug(CharSequence content, Throwable error) {
+        }
+
+        @Override
+        public void debug(Throwable error) {
+        }
+
+        @Override
+        public boolean isInfoEnabled() {
+            return true;
+        }
+
+        @Override
+        public void info(CharSequence content) {
+            infoLines.add(String.valueOf(content));
+        }
+
+        @Override
+        public void info(CharSequence content, Throwable error) {
+            infoLines.add(String.valueOf(content));
+        }
+
+        @Override
+        public void info(Throwable error) {
+            infoLines.add(String.valueOf(error));
+        }
+
+        @Override
+        public boolean isWarnEnabled() {
+            return true;
+        }
+
+        @Override
+        public void warn(CharSequence content) {
+            warnLines.add(String.valueOf(content));
+        }
+
+        @Override
+        public void warn(CharSequence content, Throwable error) {
+            warnLines.add(String.valueOf(content));
+        }
+
+        @Override
+        public void warn(Throwable error) {
+            warnLines.add(String.valueOf(error));
+        }
+
+        @Override
+        public boolean isErrorEnabled() {
+            return true;
+        }
+
+        @Override
+        public void error(CharSequence content) {
+        }
+
+        @Override
+        public void error(CharSequence content, Throwable error) {
+        }
+
+        @Override
+        public void error(Throwable error) {
+        }
     }
 
     private void setField(Object target, String fieldName, Object value) throws Exception {

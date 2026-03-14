@@ -3,14 +3,19 @@ package dev.markozivkovic.springmcpgenerator.maven;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
+import dev.markozivkovic.springmcpgenerator.core.model.OutputSchema;
+import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
 import dev.markozivkovic.springmcpgenerator.scannerservice.ServiceMethodScanner;
 
 /**
@@ -75,13 +80,21 @@ public class AnalyzeServicesMojo extends AbstractGeneratorMojo {
                         return left.methodSignature().compareTo(right.methodSignature());
                     })
                     .forEach(method -> {
+                        String methodName = methodName(method.methodSignature());
                         if (method.supported()) {
-                            getLog().info(" [SUPPORTED] " + method.serviceClass() + "#"
-                                    + methodName(method.methodSignature())
-                                    + " -> " + method.toolName() + " (" + method.operationId() + ")");
+                            String parameterSummary = formatParameters(method.inputFields());
+                            String returnSummary = formatReturnType(method.outputSchema());
+                            getLog().info(" [SUPPORTED] " + method.serviceClass() + "#" + methodName
+                                    + " | tool=" + method.toolName() + " (" + method.operationId() + ")"
+                                    + " | transport=" + method.httpMethod() + " " + method.path()
+                                    + " | params: " + parameterSummary
+                                    + " | return: " + returnSummary);
                         } else {
-                            getLog().warn(" [UNSUPPORTED] " + method.serviceClass() + "#"
-                                    + methodName(method.methodSignature()) + " -> " + method.detail());
+                            String candidate = method.operationId() == null || method.toolName() == null
+                                    ? "candidate=unresolved"
+                                    : "candidate=" + method.toolName() + " (" + method.operationId() + ")";
+                            getLog().warn(" [UNSUPPORTED] " + method.serviceClass() + "#" + methodName
+                                    + " | " + candidate + " | reason: " + method.detail());
                         }
                     });
 
@@ -90,8 +103,14 @@ public class AnalyzeServicesMojo extends AbstractGeneratorMojo {
             }
 
             if (unsupportedCount > 0 && failOnUnsupported) {
+                String firstUnsupported = report.methods().stream()
+                        .filter(method -> !method.supported())
+                        .findFirst()
+                        .map(method -> method.serviceClass() + "#" + methodName(method.methodSignature()) + ": " + method.detail())
+                        .orElse("Unknown unsupported service pattern.");
                 throw new MojoFailureException("Service analysis found unsupported patterns ("
-                        + unsupportedCount + "). Re-run with -DspringMcp.failOnUnsupported=false to continue.");
+                        + unsupportedCount + "). First issue: " + firstUnsupported
+                        + ". Re-run with -DspringMcp.failOnUnsupported=false to continue.");
             }
 
             if (report.methods().isEmpty()) {
@@ -148,6 +167,27 @@ public class AnalyzeServicesMojo extends AbstractGeneratorMojo {
             return signature;
         }
         return signature.substring(methodStart + 1, nameEnd);
+    }
+
+    private String formatParameters(List<SchemaField> inputFields) {
+        if (inputFields == null || inputFields.isEmpty()) {
+            return "none";
+        }
+        return inputFields.stream()
+                .sorted(Comparator.comparing(SchemaField::name))
+                .map(field -> field.name() + ":" + field.type()
+                        + "(" + (field.required() ? "required" : "optional") + ")")
+                .collect(Collectors.joining(", "));
+    }
+
+    private String formatReturnType(OutputSchema outputSchema) {
+        if (outputSchema == null) {
+            return "unknown";
+        }
+        if ("none".equals(outputSchema.schemaType())) {
+            return "void";
+        }
+        return outputSchema.schemaType();
     }
 
     private ServiceMethodScanner.ServiceScanReport analyze(
