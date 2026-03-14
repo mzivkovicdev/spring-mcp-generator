@@ -1,8 +1,5 @@
 package dev.markozivkovic.springmcpgenerator.core.config;
 
-import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
-import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -12,6 +9,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+
+import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
+import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
 
 /**
  * Shared deterministic override behavior across different input readers.

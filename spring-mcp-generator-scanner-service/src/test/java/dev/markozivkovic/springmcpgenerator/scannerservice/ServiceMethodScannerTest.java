@@ -1,14 +1,8 @@
 package dev.markozivkovic.springmcpgenerator.scannerservice;
 
-import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
-import dev.markozivkovic.springmcpgenerator.core.model.GeneratorSpec;
-import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
-import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
-import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.springframework.context.ApplicationContext;
-import org.springframework.stereotype.Service;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,9 +12,16 @@ import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.context.ApplicationContext;
+import org.springframework.stereotype.Service;
+
+import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
+import dev.markozivkovic.springmcpgenerator.core.model.GeneratorSpec;
+import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
+import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
+import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
 
 class ServiceMethodScannerTest {
 

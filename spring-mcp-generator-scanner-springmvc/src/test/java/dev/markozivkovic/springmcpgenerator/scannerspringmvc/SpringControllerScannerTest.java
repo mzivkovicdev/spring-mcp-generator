@@ -1,10 +1,16 @@
 package dev.markozivkovic.springmcpgenerator.scannerspringmvc;
 
-import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
-import dev.markozivkovic.springmcpgenerator.core.model.GeneratorSpec;
-import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
-import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
-import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.ResponseEntity;
@@ -19,16 +25,11 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
-import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
+import dev.markozivkovic.springmcpgenerator.core.model.GeneratorSpec;
+import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
+import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
+import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
 
 class SpringControllerScannerTest {
 

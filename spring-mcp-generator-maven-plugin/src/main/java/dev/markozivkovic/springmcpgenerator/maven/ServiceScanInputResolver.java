@@ -6,7 +6,6 @@ import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Stream;
-
 /**
  * Resolves service scan mode and input path for plugin goals that consume Spring service scanner input.
  */

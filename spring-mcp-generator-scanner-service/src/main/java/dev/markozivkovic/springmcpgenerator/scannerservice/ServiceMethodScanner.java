@@ -1,18 +1,5 @@
 package dev.markozivkovic.springmcpgenerator.scannerservice;
 
-import dev.markozivkovic.springmcpgenerator.core.model.InputSchema;
-import dev.markozivkovic.springmcpgenerator.core.model.OutputSchema;
-import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
-import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
-import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
-import org.springframework.stereotype.Service;
-
-import javax.tools.Diagnostic;
-import javax.tools.DiagnosticCollector;
-import javax.tools.JavaCompiler;
-import javax.tools.JavaFileObject;
-import javax.tools.StandardJavaFileManager;
-import javax.tools.ToolProvider;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
@@ -42,6 +29,21 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Future;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+
+import javax.tools.Diagnostic;
+import javax.tools.DiagnosticCollector;
+import javax.tools.JavaCompiler;
+import javax.tools.JavaFileObject;
+import javax.tools.StandardJavaFileManager;
+import javax.tools.ToolProvider;
+
+import org.springframework.stereotype.Service;
+
+import dev.markozivkovic.springmcpgenerator.core.model.InputSchema;
+import dev.markozivkovic.springmcpgenerator.core.model.OutputSchema;
+import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
+import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
+import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
 
 /**
  * Foundation scanner for discovering Spring {@code @Service} methods and mapping

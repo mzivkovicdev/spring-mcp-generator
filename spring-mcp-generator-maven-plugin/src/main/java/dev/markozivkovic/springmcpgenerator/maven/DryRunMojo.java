@@ -1,12 +1,13 @@
 package dev.markozivkovic.springmcpgenerator.maven;
 
-import dev.markozivkovic.springmcpgenerator.core.api.GenerationFile;
-import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
+import java.util.List;
+
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
 
-import java.util.List;
+import dev.markozivkovic.springmcpgenerator.core.api.GenerationFile;
+import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
 
 /**
  * Prints generation plan without writing files.

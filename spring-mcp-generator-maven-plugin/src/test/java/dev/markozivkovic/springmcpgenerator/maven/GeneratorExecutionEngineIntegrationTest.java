@@ -1,12 +1,7 @@
 package dev.markozivkovic.springmcpgenerator.maven;
 
-import dev.markozivkovic.springmcpgenerator.codegen.SpringBootMcpProjectGenerator;
-import dev.markozivkovic.springmcpgenerator.core.api.GenerationFile;
-import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
-import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringControllerScanner;
-import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringMvcCanonicalModelReader;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -18,8 +13,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import dev.markozivkovic.springmcpgenerator.codegen.SpringBootMcpProjectGenerator;
+import dev.markozivkovic.springmcpgenerator.core.api.GenerationFile;
+import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
+import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringControllerScanner;
+import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringMvcCanonicalModelReader;
 
 class GeneratorExecutionEngineIntegrationTest {
 

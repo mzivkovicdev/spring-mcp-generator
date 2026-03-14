@@ -1,10 +1,10 @@
 package dev.markozivkovic.springmcpgenerator.maven;
 
+import java.io.File;
+
 import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugins.annotations.Parameter;
-
-import java.io.File;
 
 /**
  * Shared plugin parameters and wiring.

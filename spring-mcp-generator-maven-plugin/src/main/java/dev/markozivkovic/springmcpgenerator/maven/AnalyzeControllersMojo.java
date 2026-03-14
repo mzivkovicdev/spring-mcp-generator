@@ -1,12 +1,5 @@
 package dev.markozivkovic.springmcpgenerator.maven;
 
-import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
-import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringControllerScanner;
-import org.apache.maven.plugin.MojoExecutionException;
-import org.apache.maven.plugin.MojoFailureException;
-import org.apache.maven.plugins.annotations.Mojo;
-import org.apache.maven.plugins.annotations.Parameter;
-
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,6 +8,14 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+
+import org.apache.maven.plugin.MojoExecutionException;
+import org.apache.maven.plugin.MojoFailureException;
+import org.apache.maven.plugins.annotations.Mojo;
+import org.apache.maven.plugins.annotations.Parameter;
+
+import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
+import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringControllerScanner;
 
 /**
  * Scans Spring MVC controllers and reports canonical mapping analysis.
@@ -45,6 +46,12 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
     @Parameter(defaultValue = "${project.basedir}/src/main/java", readonly = true)
     private File projectSourceDirectory;
 
+    /**
+     * Executes Spring MVC controller analysis, writes optional JSON report, and enforces fail-on-unsupported policy.
+     *
+     * @throws MojoExecutionException if an unexpected analysis error occurs
+     * @throws MojoFailureException if analysis finds invalid/unsupported input under strict mode
+     */
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         try {
@@ -113,6 +120,14 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
         }
     }
 
+    /**
+     * Writes deterministic controller analysis report JSON to the configured output file path.
+     *
+     * @param report analyzed controller operations
+     * @param input selected scan input (path + mode)
+     * @param controllerCount number of discovered controller classes
+     * @throws MojoExecutionException if writing the report fails
+     */
     private void writeReport(
             SpringControllerScanner.ControllerScanReport report,
             ControllerScanInputResolver.ScanInput input,
@@ -137,6 +152,12 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
         }
     }
 
+    /**
+     * Counts distinct controller classes represented in the analysis report.
+     *
+     * @param report controller analysis report
+     * @return number of unique controller class names
+     */
     private int countControllers(SpringControllerScanner.ControllerScanReport report) {
         Set<String> controllers = new LinkedHashSet<>();
         for (SpringControllerScanner.ControllerMethodAnalysis operation : report.operations()) {
@@ -145,6 +166,12 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
         return controllers.size();
     }
 
+    /**
+     * Extracts method name from method signature text.
+     *
+     * @param signature method signature, for example {@code demo.OrdersController.list(java.lang.String)}
+     * @return extracted method name, or original signature when parsing fails
+     */
     private String methodName(String signature) {
         int nameEnd = signature.indexOf('(');
         if (nameEnd < 0) {
@@ -157,6 +184,12 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
         return signature.substring(methodStart + 1, nameEnd);
     }
 
+    /**
+     * Formats canonical input fields into a readable one-line parameter summary.
+     *
+     * @param inputFields canonical input fields mapped from controller method parameters
+     * @return comma-separated parameter summary or {@code none} when there are no parameters
+     */
     private String formatInputParameters(List<SchemaField> inputFields) {
         if (inputFields == null || inputFields.isEmpty()) {
             return "none";
@@ -168,6 +201,13 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
                 .collect(Collectors.joining(", "));
     }
 
+    /**
+     * Runs controller analysis using the resolved scan mode.
+     *
+     * @param scanner Spring MVC controller scanner
+     * @param input resolved scan input
+     * @return controller analysis report with supported and unsupported operations
+     */
     private SpringControllerScanner.ControllerScanReport analyze(
             SpringControllerScanner scanner,
             ControllerScanInputResolver.ScanInput input

@@ -1,5 +1,13 @@
 package dev.markozivkovic.springmcpgenerator.scannerservice;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Stream;
+
 import dev.markozivkovic.springmcpgenerator.core.api.CanonicalModelReader;
 import dev.markozivkovic.springmcpgenerator.core.config.GeneratorConfigParser;
 import dev.markozivkovic.springmcpgenerator.core.config.GeneratorOverrides;
@@ -9,14 +17,6 @@ import dev.markozivkovic.springmcpgenerator.core.model.GeneratorSpec;
 import dev.markozivkovic.springmcpgenerator.core.model.McpServerSpec;
 import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
 import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
-
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
-import java.util.Set;
-import java.util.stream.Stream;
 
 /**
  * Canonical reader extension point for scanning Spring service-layer methods.

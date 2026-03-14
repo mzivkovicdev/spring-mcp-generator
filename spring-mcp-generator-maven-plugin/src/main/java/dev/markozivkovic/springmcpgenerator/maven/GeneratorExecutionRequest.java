@@ -1,9 +1,9 @@
 package dev.markozivkovic.springmcpgenerator.maven;
 
-import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
-
 import java.nio.file.Path;
 import java.util.Objects;
+
+import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
 
 /**
  * Runtime input for one plugin execution.

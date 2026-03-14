@@ -1,16 +1,17 @@
 package dev.markozivkovic.springmcpgenerator.openapi.config;
 
-import dev.markozivkovic.springmcpgenerator.core.config.GeneratorOverrides;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
-import java.nio.file.Files;
-import java.nio.file.Path;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import dev.markozivkovic.springmcpgenerator.core.config.GeneratorOverrides;
 
 class GeneratorConfigParserTest {
 

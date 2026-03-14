@@ -2,7 +2,6 @@ package dev.markozivkovic.springmcpgenerator.codegen.template;
 
 import java.io.IOException;
 import java.io.StringWriter;
-import java.util.Objects;
 
 import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
 import freemarker.template.Configuration;

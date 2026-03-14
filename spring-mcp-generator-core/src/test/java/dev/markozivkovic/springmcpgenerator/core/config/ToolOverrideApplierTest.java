@@ -1,5 +1,14 @@
 package dev.markozivkovic.springmcpgenerator.core.config;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Set;
+
+import org.junit.jupiter.api.Test;
+
 import dev.markozivkovic.springmcpgenerator.core.model.AuditPolicy;
 import dev.markozivkovic.springmcpgenerator.core.model.ExposurePolicy;
 import dev.markozivkovic.springmcpgenerator.core.model.InputSchema;
@@ -9,14 +18,6 @@ import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
 import dev.markozivkovic.springmcpgenerator.core.model.SecurityPolicy;
 import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
 import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.Set;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ToolOverrideApplierTest {
 

@@ -1,10 +1,11 @@
 package dev.markozivkovic.springmcpgenerator.maven;
 
-import dev.markozivkovic.springmcpgenerator.core.model.GeneratorSpec;
-import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
+
+import dev.markozivkovic.springmcpgenerator.core.model.GeneratorSpec;
+import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
 
 /**
  * Generates a Spring Boot MCP server skeleton from OpenAPI input.

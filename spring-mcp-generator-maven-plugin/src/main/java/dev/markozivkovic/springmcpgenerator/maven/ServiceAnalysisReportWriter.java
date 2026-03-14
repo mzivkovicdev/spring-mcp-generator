@@ -1,12 +1,12 @@
 package dev.markozivkovic.springmcpgenerator.maven;
 
-import dev.markozivkovic.springmcpgenerator.core.model.OutputSchema;
-import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
-import dev.markozivkovic.springmcpgenerator.scannerservice.ServiceMethodScanner;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+
+import dev.markozivkovic.springmcpgenerator.core.model.OutputSchema;
+import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
+import dev.markozivkovic.springmcpgenerator.scannerservice.ServiceMethodScanner;
 
 /**
  * Deterministic JSON writer for service analysis reports.

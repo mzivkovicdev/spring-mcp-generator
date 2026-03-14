@@ -1,14 +1,14 @@
 package dev.markozivkovic.springmcpgenerator.maven;
 
+import java.util.List;
+import java.util.Objects;
+
 import dev.markozivkovic.springmcpgenerator.codegen.SpringBootMcpProjectGenerator;
 import dev.markozivkovic.springmcpgenerator.core.api.CanonicalModelReader;
 import dev.markozivkovic.springmcpgenerator.core.api.GenerationFile;
 import dev.markozivkovic.springmcpgenerator.core.api.ProjectGenerator;
 import dev.markozivkovic.springmcpgenerator.core.model.GeneratorSpec;
 import dev.markozivkovic.springmcpgenerator.openapi.OpenApiCanonicalModelReader;
-
-import java.util.List;
-import java.util.Objects;
 
 /**
  * Orchestrates read/validate/map/generate flow for Maven goals.

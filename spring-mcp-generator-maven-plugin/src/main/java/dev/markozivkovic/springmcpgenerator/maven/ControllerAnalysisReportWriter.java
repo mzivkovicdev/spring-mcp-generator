@@ -1,21 +1,32 @@
 package dev.markozivkovic.springmcpgenerator.maven;
 
-import dev.markozivkovic.springmcpgenerator.core.model.OutputSchema;
-import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
-import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringControllerScanner;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
+import dev.markozivkovic.springmcpgenerator.core.model.OutputSchema;
+import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
+import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringControllerScanner;
 /**
  * Deterministic JSON writer for controller analysis reports.
  */
 final class ControllerAnalysisReportWriter {
 
+    /**
+     * Utility class.
+     */
     private ControllerAnalysisReportWriter() {
     }
 
+    /**
+     * Serializes controller analysis report into deterministic JSON.
+     *
+     * @param report controller analysis report
+     * @param inputPath scanned input directory path
+     * @param mode active scan mode
+     * @param controllerCount number of discovered controllers
+     * @return deterministic JSON text
+     */
     static String toJson(
             SpringControllerScanner.ControllerScanReport report,
             String inputPath,
@@ -90,6 +101,15 @@ final class ControllerAnalysisReportWriter {
         return builder.toString();
     }
 
+    /**
+     * Appends a JSON field where {@code null} values are rendered as JSON {@code null}.
+     *
+     * @param builder target JSON builder
+     * @param indent indentation level
+     * @param key JSON field key
+     * @param value JSON field value
+     * @param trailingComma whether to append trailing comma
+     */
     private static void appendNullable(StringBuilder builder, int indent, String key, String value, boolean trailingComma) {
         if (value == null) {
             appendLine(builder, indent, "\"" + key + "\": null" + (trailingComma ? "," : ""));
@@ -98,10 +118,23 @@ final class ControllerAnalysisReportWriter {
         appendLine(builder, indent, "\"" + key + "\": \"" + escape(value) + "\"" + (trailingComma ? "," : ""));
     }
 
+    /**
+     * Appends one line with configured indentation.
+     *
+     * @param builder target JSON builder
+     * @param indent indentation level
+     * @param line raw line content
+     */
     private static void appendLine(StringBuilder builder, int indent, String line) {
         builder.append("  ".repeat(Math.max(0, indent))).append(line).append('\n');
     }
 
+    /**
+     * Escapes a value for safe JSON string literal output.
+     *
+     * @param value raw value
+     * @return escaped JSON-safe string
+     */
     private static String escape(String value) {
         if (value == null) {
             return "";

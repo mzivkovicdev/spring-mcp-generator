@@ -1,5 +1,7 @@
 package dev.markozivkovic.springmcpgenerator.maven;
 
+import java.io.File;
+
 import dev.markozivkovic.springmcpgenerator.codegen.SpringBootMcpProjectGenerator;
 import dev.markozivkovic.springmcpgenerator.core.model.GeneratorSpec;
 import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
@@ -9,8 +11,6 @@ import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
-
-import java.io.File;
 
 /**
  * Generates a Spring Boot MCP server skeleton from Spring MVC {@code @RestController} input.
