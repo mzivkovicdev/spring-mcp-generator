@@ -131,6 +131,7 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(toolRegistrationContent.contains("boolean enabled"));
         assertTrue(toolRegistrationContent.contains("boolean exposed"));
         assertTrue(toolRegistrationContent.contains("String exposureLevel"));
+        assertTrue(toolRegistrationContent.contains("boolean authRequired"));
         assertTrue(toolRegistrationContent.contains("List<String> auditMaskFields"));
         assertTrue(governanceContent.contains("authorizer.authorize(registration, safeInput);"));
         assertTrue(governanceContent.contains("rateLimiter.checkRateLimit(registration, safeInput);"));

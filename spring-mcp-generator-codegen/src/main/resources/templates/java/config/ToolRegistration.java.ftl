@@ -11,7 +11,7 @@ public record ToolRegistration(
         boolean exposed,
         String exposureLevel,
         List<String> tags,
-        boolean requiresAuthentication,
+        boolean authRequired,
         boolean auditEnabled,
         List<String> auditMaskFields,
         Integer requestsPerMinute

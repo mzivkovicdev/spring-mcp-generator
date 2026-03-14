@@ -86,8 +86,7 @@ class SpringMvcCanonicalModelReaderTest {
                       exposure:
                         exposed: false
                         level: internal
-                      security:
-                        authenticated: true
+                      authRequired: true
                       audit:
                         enabled: true
                         maskFields: [query.status]
@@ -113,7 +112,7 @@ class SpringMvcCanonicalModelReaderTest {
         assertEquals(List.of("controllers", "read"), spec.mcpServerSpec().tools().get(0).tags());
         assertEquals(false, spec.mcpServerSpec().tools().get(0).exposurePolicy().exposed());
         assertEquals("internal", spec.mcpServerSpec().tools().get(0).exposurePolicy().level());
-        assertEquals(true, spec.mcpServerSpec().tools().get(0).securityPolicy().authenticated());
+        assertEquals(true, spec.mcpServerSpec().tools().get(0).securityPolicy().authRequired());
         assertEquals(true, spec.mcpServerSpec().tools().get(0).auditPolicy().enabled());
         assertEquals(List.of("query.status"), spec.mcpServerSpec().tools().get(0).auditPolicy().maskFields());
         assertEquals(15, spec.mcpServerSpec().tools().get(0).rateLimitPolicy().requestsPerMinute());

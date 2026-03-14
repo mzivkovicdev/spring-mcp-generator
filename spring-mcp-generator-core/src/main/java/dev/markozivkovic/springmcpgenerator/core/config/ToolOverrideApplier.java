@@ -10,6 +10,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import dev.markozivkovic.springmcpgenerator.core.model.AuditPolicy;
+import dev.markozivkovic.springmcpgenerator.core.model.ExposurePolicy;
+import dev.markozivkovic.springmcpgenerator.core.model.RateLimitPolicy;
+import dev.markozivkovic.springmcpgenerator.core.model.SecurityPolicy;
 import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
 import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
 
@@ -37,7 +41,10 @@ public final class ToolOverrideApplier {
             if (overrides.hasToolOverrides() && override == null) {
                 continue;
             }
-            if (override != null && Boolean.FALSE.equals(override.enabled())) {
+            boolean enabled = override == null || override.enabled() == null
+                    ? baseTool.enabled()
+                    : override.enabled();
+            if (!enabled) {
                 continue;
             }
 
@@ -46,9 +53,21 @@ public final class ToolOverrideApplier {
             String description = override == null || override.description() == null
                     ? baseTool.description()
                     : override.description();
-            List<String> tags = override == null || override.tags().isEmpty()
+            List<String> tags = override == null || override.tags() == null
                     ? baseTool.tags()
                     : override.tags();
+            ExposurePolicy exposurePolicy = override == null || override.exposurePolicy() == null
+                    ? baseTool.exposurePolicy()
+                    : override.exposurePolicy();
+            SecurityPolicy securityPolicy = override == null || override.securityPolicy() == null
+                    ? baseTool.securityPolicy()
+                    : override.securityPolicy();
+            AuditPolicy auditPolicy = override == null || override.auditPolicy() == null
+                    ? baseTool.auditPolicy()
+                    : override.auditPolicy();
+            RateLimitPolicy rateLimitPolicy = override == null || override.rateLimitPolicy() == null
+                    ? baseTool.rateLimitPolicy()
+                    : override.rateLimitPolicy();
 
             ToolDefinition resolvedTool = new ToolDefinition(
                     baseTool.operationId(),
@@ -56,14 +75,14 @@ public final class ToolOverrideApplier {
                     description,
                     baseTool.httpMethod(),
                     baseTool.path(),
-                    true,
+                    enabled,
                     tags,
                     baseTool.inputSchema(),
                     baseTool.outputSchema(),
-                    override == null ? baseTool.exposurePolicy() : override.exposurePolicy(),
-                    override == null ? baseTool.securityPolicy() : override.securityPolicy(),
-                    override == null ? baseTool.auditPolicy() : override.auditPolicy(),
-                    override == null ? baseTool.rateLimitPolicy() : override.rateLimitPolicy()
+                    exposurePolicy,
+                    securityPolicy,
+                    auditPolicy,
+                    rateLimitPolicy
             );
             validateMaskFieldReferences(resolvedTool);
             resolved.add(resolvedTool);

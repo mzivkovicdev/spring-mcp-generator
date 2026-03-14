@@ -11,7 +11,7 @@ public class DefaultToolAuthorizer implements ToolAuthorizer {
 
     @Override
     public void authorize(ToolRegistration registration, Map<String, Object> input) {
-        if (!registration.requiresAuthentication()) {
+        if (!registration.authRequired()) {
             return;
         }
 

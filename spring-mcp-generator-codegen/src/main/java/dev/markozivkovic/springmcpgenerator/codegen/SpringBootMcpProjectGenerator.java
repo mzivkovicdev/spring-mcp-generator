@@ -280,7 +280,7 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
         return new ToolTemplateModel(
                 className, tool.toolName(), description, method, tool.path(), tool.enabled(),
                 tool.exposurePolicy().exposed(), tool.exposurePolicy().level(), tool.tags(),
-                tool.securityPolicy().authenticated(), tool.auditPolicy().enabled(),
+                tool.authRequired(), tool.auditPolicy().enabled(),
                 tool.auditPolicy().maskFields(), tool.rateLimitPolicy().requestsPerMinute(),
                 tool.operationId(), clientMethodName, responseNoContent, inputFields,
                 List.copyOf(pathFields), List.copyOf(queryFields), List.copyOf(bodyFields)
@@ -427,7 +427,7 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
             boolean exposed,
             String exposureLevel,
             List<String> tags,
-            boolean requiresAuthentication,
+            boolean authRequired,
             boolean auditEnabled,
             List<String> auditMaskFields,
             Integer requestsPerMinute,

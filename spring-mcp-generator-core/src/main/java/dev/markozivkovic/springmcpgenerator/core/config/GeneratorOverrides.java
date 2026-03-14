@@ -83,11 +83,7 @@ public record GeneratorOverrides(GeneratorProjectOverrides generator, McpOverrid
             if (operationId == null || operationId.isBlank()) {
                 throw new IllegalArgumentException("Tool override operationId must not be blank");
             }
-            tags = tags == null ? List.of() : List.copyOf(tags);
-            exposurePolicy = exposurePolicy == null ? ExposurePolicy.defaultPolicy() : exposurePolicy;
-            securityPolicy = securityPolicy == null ? SecurityPolicy.defaultPolicy() : securityPolicy;
-            auditPolicy = auditPolicy == null ? AuditPolicy.defaultPolicy() : auditPolicy;
-            rateLimitPolicy = rateLimitPolicy == null ? RateLimitPolicy.defaultPolicy() : rateLimitPolicy;
+            tags = tags == null ? null : List.copyOf(tags);
         }
     }
 }

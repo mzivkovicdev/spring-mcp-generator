@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -24,6 +25,24 @@ import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationE
  * Parses optional mcp-generator.yaml overrides.
  */
 public class GeneratorConfigParser {
+
+    private static final Set<String> TOOL_OVERRIDE_KEYS = Set.of(
+            "operationId",
+            "enabled",
+            "exposedName",
+            "description",
+            "tags",
+            "classification",
+            "authRequired",
+            "exposure",
+            "security",
+            "audit",
+            "rateLimit"
+    );
+    private static final Set<String> EXPOSURE_KEYS = Set.of("exposed", "level");
+    private static final Set<String> SECURITY_KEYS = Set.of("authenticated", "authRequired");
+    private static final Set<String> AUDIT_KEYS = Set.of("enabled", "maskFields");
+    private static final Set<String> RATE_LIMIT_KEYS = Set.of("requestsPerMinute");
 
     /**
      * Parses optional mcp-generator.yaml overrides.
@@ -129,12 +148,30 @@ public class GeneratorConfigParser {
             if (!operationIds.add(operationId)) {
                 throw new GeneratorValidationException("Duplicate tool override for operationId: " + operationId);
             }
+            String context = "mcp.tools[" + operationId + "]";
+            validateAllowedKeys(tool, TOOL_OVERRIDE_KEYS, context);
 
-            List<String> tags = asStringList(tool.get("tags"), "mcp.tools.tags");
-            ExposurePolicy exposurePolicy = parseExposurePolicy(childMap(tool, "exposure"));
-            SecurityPolicy securityPolicy = parseSecurityPolicy(childMap(tool, "security"));
-            AuditPolicy auditPolicy = parseAuditPolicy(childMap(tool, "audit"));
-            RateLimitPolicy rateLimitPolicy = parseRateLimitPolicy(childMap(tool, "rateLimit"));
+            List<String> tags = null;
+            if (tool.containsKey("tags") || tool.containsKey("classification")) {
+                tags = parseToolTags(tool, context);
+            }
+            ExposurePolicy exposurePolicy = parseExposurePolicy(
+                    optionalChildMap(tool, "exposure"),
+                    context + ".exposure"
+            );
+            SecurityPolicy securityPolicy = parseSecurityPolicy(
+                    tool,
+                    optionalChildMap(tool, "security"),
+                    context
+            );
+            AuditPolicy auditPolicy = parseAuditPolicy(
+                    optionalChildMap(tool, "audit"),
+                    context + ".audit"
+            );
+            RateLimitPolicy rateLimitPolicy = parseRateLimitPolicy(
+                    optionalChildMap(tool, "rateLimit"),
+                    context + ".rateLimit"
+            );
 
             tools.add(new GeneratorOverrides.ToolOverride(
                     operationId,
@@ -152,37 +189,75 @@ public class GeneratorConfigParser {
         return tools;
     }
 
-    private ExposurePolicy parseExposurePolicy(Map<String, Object> exposure) {
-        if (exposure.isEmpty()) {
-            return ExposurePolicy.defaultPolicy();
+    private ExposurePolicy parseExposurePolicy(Map<String, Object> exposure, String context) {
+        if (exposure == null) {
+            return null;
         }
+        validateAllowedKeys(exposure, EXPOSURE_KEYS, context);
+
         Boolean exposed = asBoolean(exposure.get("exposed"));
         String level = asString(exposure.get("level"));
-        return new ExposurePolicy(Boolean.FALSE.equals(exposed) ? false : true, level);
+        try {
+            return new ExposurePolicy(Boolean.FALSE.equals(exposed) ? false : true, level);
+        } catch (IllegalArgumentException e) {
+            throw new GeneratorValidationException("Invalid value in " + context + ": " + e.getMessage(), e);
+        }
     }
 
-    private SecurityPolicy parseSecurityPolicy(Map<String, Object> security) {
-        if (security.isEmpty()) {
+    private SecurityPolicy parseSecurityPolicy(
+            Map<String, Object> tool,
+            Map<String, Object> security,
+            String context
+    ) {
+        if (security != null) {
+            validateAllowedKeys(security, SECURITY_KEYS, context + ".security");
+        }
+
+        Boolean topLevelAuthRequired = asBoolean(tool.get("authRequired"));
+        Boolean nestedAuthRequired = security == null ? null : asBoolean(security.get("authRequired"));
+        Boolean nestedAuthenticated = security == null ? null : asBoolean(security.get("authenticated"));
+
+        Boolean resolved = null;
+        resolved = mergeBooleanValue(resolved, topLevelAuthRequired, context + ".authRequired");
+        resolved = mergeBooleanValue(resolved, nestedAuthRequired, context + ".security.authRequired");
+        resolved = mergeBooleanValue(resolved, nestedAuthenticated, context + ".security.authenticated");
+
+        if (resolved == null) {
+            if (security == null && !tool.containsKey("authRequired")) {
+                return null;
+            }
             return SecurityPolicy.defaultPolicy();
         }
-        return new SecurityPolicy(Boolean.TRUE.equals(asBoolean(security.get("authenticated"))));
+        return new SecurityPolicy(resolved);
     }
 
-    private AuditPolicy parseAuditPolicy(Map<String, Object> audit) {
-        if (audit.isEmpty()) {
-            return AuditPolicy.defaultPolicy();
+    private AuditPolicy parseAuditPolicy(Map<String, Object> audit, String context) {
+        if (audit == null) {
+            return null;
         }
+        validateAllowedKeys(audit, AUDIT_KEYS, context);
+
         boolean enabled = Boolean.TRUE.equals(asBoolean(audit.get("enabled")));
-        List<String> maskFields = asStringList(audit.get("maskFields"), "mcp.tools.audit.maskFields");
-        return new AuditPolicy(enabled, maskFields);
+        List<String> maskFields = asStringListStrict(audit.get("maskFields"), context + ".maskFields");
+        try {
+            return new AuditPolicy(enabled, maskFields);
+        } catch (IllegalArgumentException e) {
+            throw new GeneratorValidationException("Invalid value in " + context + ": " + e.getMessage(), e);
+        }
     }
 
-    private RateLimitPolicy parseRateLimitPolicy(Map<String, Object> rateLimit) {
-        if (rateLimit.isEmpty()) {
-            return RateLimitPolicy.defaultPolicy();
+    private RateLimitPolicy parseRateLimitPolicy(Map<String, Object> rateLimit, String context) {
+        if (rateLimit == null) {
+            return null;
         }
+        validateAllowedKeys(rateLimit, RATE_LIMIT_KEYS, context);
+
         Integer rpm = asInteger(rateLimit.get("requestsPerMinute"));
-        return new RateLimitPolicy(rpm);
+        try {
+            return new RateLimitPolicy(rpm);
+        } catch (IllegalArgumentException e) {
+            throw new GeneratorValidationException("Invalid value in " + context + ": " + e.getMessage(), e);
+        }
     }
 
     private Map<String, Object> asStringObjectMap(Map<?, ?> input, String fieldName) {
@@ -205,6 +280,66 @@ public class GeneratorConfigParser {
             throw new GeneratorValidationException(key + " must be a map/object");
         }
         return asStringObjectMap(mapValue, key);
+    }
+
+    private Map<String, Object> optionalChildMap(Map<String, Object> root, String key) {
+        Object value = root.get(key);
+        if (value == null) {
+            return null;
+        }
+        if (!(value instanceof Map<?, ?> mapValue)) {
+            throw new GeneratorValidationException(key + " must be a map/object");
+        }
+        return asStringObjectMap(mapValue, key);
+    }
+
+    private void validateAllowedKeys(Map<String, Object> input, Set<String> allowedKeys, String context) {
+        List<String> unknownKeys = input.keySet().stream()
+                .filter(key -> !allowedKeys.contains(key))
+                .sorted()
+                .toList();
+        if (!unknownKeys.isEmpty()) {
+            throw new GeneratorValidationException("Unsupported key(s) in " + context + ": " + String.join(", ", unknownKeys));
+        }
+    }
+
+    private Boolean mergeBooleanValue(Boolean current, Boolean candidate, String fieldPath) {
+        if (candidate == null) {
+            return current;
+        }
+        if (current != null && !current.equals(candidate)) {
+            throw new GeneratorValidationException("Conflicting boolean values for tool auth metadata: "
+                    + current + " vs " + candidate + " at " + fieldPath);
+        }
+        return candidate;
+    }
+
+    private List<String> parseToolTags(Map<String, Object> tool, String context) {
+        List<String> merged = new ArrayList<>();
+        merged.addAll(parseTagSource(tool.get("tags"), context + ".tags"));
+        merged.addAll(parseTagSource(tool.get("classification"), context + ".classification"));
+
+        Set<String> seen = new LinkedHashSet<>();
+        for (String value : merged) {
+            if (!seen.add(value)) {
+                throw new GeneratorValidationException("Duplicate tag/classification value in " + context + ": " + value);
+            }
+        }
+        return List.copyOf(merged);
+    }
+
+    private List<String> parseTagSource(Object rawValue, String fieldName) {
+        if (rawValue == null) {
+            return List.of();
+        }
+        if (rawValue instanceof String scalar) {
+            String normalized = scalar.trim();
+            if (normalized.isEmpty()) {
+                throw new GeneratorValidationException(fieldName + " must not contain blank string values");
+            }
+            return List.of(normalized);
+        }
+        return asStringListStrict(rawValue, fieldName);
     }
 
     private String asString(Object value) {
@@ -249,7 +384,7 @@ public class GeneratorConfigParser {
         }
     }
 
-    private List<String> asStringList(Object value, String fieldName) {
+    private List<String> asStringListStrict(Object value, String fieldName) {
         if (value == null) {
             return List.of();
         }
@@ -258,13 +393,19 @@ public class GeneratorConfigParser {
         }
 
         List<String> output = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
         for (Object item : list) {
             if (!(item instanceof String s)) {
                 throw new GeneratorValidationException(fieldName + " must contain string values");
             }
-            if (!s.isBlank()) {
-                output.add(s.trim());
+            String normalized = s.trim();
+            if (normalized.isEmpty()) {
+                throw new GeneratorValidationException(fieldName + " must not contain blank string values");
             }
+            if (!seen.add(normalized)) {
+                throw new GeneratorValidationException("Duplicate value '" + normalized + "' in " + fieldName);
+            }
+            output.add(normalized);
         }
         return output;
     }

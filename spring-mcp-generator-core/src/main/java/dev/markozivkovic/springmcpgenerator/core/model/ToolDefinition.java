@@ -12,14 +12,9 @@ public record ToolDefinition(
         String description,
         String httpMethod,
         String path,
-        boolean enabled,
-        List<String> tags,
         InputSchema inputSchema,
         OutputSchema outputSchema,
-        ExposurePolicy exposurePolicy,
-        SecurityPolicy securityPolicy,
-        AuditPolicy auditPolicy,
-        RateLimitPolicy rateLimitPolicy
+        ToolGovernanceMetadata governanceMetadata
 ) {
 
     public ToolDefinition {
@@ -28,13 +23,79 @@ public record ToolDefinition(
         httpMethod = requireNonBlank(httpMethod, "httpMethod");
         path = requireNonBlank(path, "path");
         description = description == null ? "" : description.trim();
-        tags = tags == null ? List.of() : List.copyOf(tags);
         inputSchema = Objects.requireNonNull(inputSchema, "inputSchema must not be null");
         outputSchema = Objects.requireNonNull(outputSchema, "outputSchema must not be null");
-        exposurePolicy = Objects.requireNonNullElse(exposurePolicy, ExposurePolicy.defaultPolicy());
-        securityPolicy = Objects.requireNonNullElse(securityPolicy, SecurityPolicy.defaultPolicy());
-        auditPolicy = Objects.requireNonNullElse(auditPolicy, AuditPolicy.defaultPolicy());
-        rateLimitPolicy = Objects.requireNonNullElse(rateLimitPolicy, RateLimitPolicy.defaultPolicy());
+        governanceMetadata = Objects.requireNonNullElse(governanceMetadata, ToolGovernanceMetadata.defaultMetadata());
+    }
+
+    /**
+     * Backward-compatible constructor that maps legacy governance fields into
+     * {@link ToolGovernanceMetadata}.
+     */
+    public ToolDefinition(
+            String operationId,
+            String toolName,
+            String description,
+            String httpMethod,
+            String path,
+            boolean enabled,
+            List<String> tags,
+            InputSchema inputSchema,
+            OutputSchema outputSchema,
+            ExposurePolicy exposurePolicy,
+            SecurityPolicy securityPolicy,
+            AuditPolicy auditPolicy,
+            RateLimitPolicy rateLimitPolicy
+    ) {
+        this(
+                operationId,
+                toolName,
+                description,
+                httpMethod,
+                path,
+                inputSchema,
+                outputSchema,
+                new ToolGovernanceMetadata(
+                        enabled,
+                        tags,
+                        exposurePolicy,
+                        securityPolicy,
+                        auditPolicy,
+                        rateLimitPolicy
+                )
+        );
+    }
+
+    public boolean enabled() {
+        return governanceMetadata.enabled();
+    }
+
+    public List<String> tags() {
+        return governanceMetadata.tags();
+    }
+
+    public ExposurePolicy exposurePolicy() {
+        return governanceMetadata.exposurePolicy();
+    }
+
+    public SecurityPolicy securityPolicy() {
+        return governanceMetadata.securityPolicy();
+    }
+
+    public AuditPolicy auditPolicy() {
+        return governanceMetadata.auditPolicy();
+    }
+
+    public RateLimitPolicy rateLimitPolicy() {
+        return governanceMetadata.rateLimitPolicy();
+    }
+
+    public String exposedName() {
+        return toolName;
+    }
+
+    public boolean authRequired() {
+        return governanceMetadata.securityPolicy().authRequired();
     }
 
     private static String requireNonBlank(String value, String field) {

@@ -7,11 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import dev.markozivkovic.springmcpgenerator.core.config.GeneratorOverrides;
+import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
 
 class GeneratorConfigParserTest {
 
@@ -53,6 +55,7 @@ class GeneratorConfigParserTest {
         assertEquals("order-mcp-server", overrides.mcp().server().name());
         assertEquals(1, overrides.mcp().tools().size());
         assertTrue(overrides.mcp().tools().get(0).securityPolicy().authenticated());
+        assertTrue(overrides.mcp().tools().get(0).securityPolicy().authRequired());
         assertTrue(overrides.mcp().tools().get(0).auditPolicy().enabled());
         assertEquals(30, overrides.mcp().tools().get(0).rateLimitPolicy().requestsPerMinute());
         assertFalse(overrides.mcp().tools().get(0).tags().isEmpty());
@@ -89,8 +92,91 @@ class GeneratorConfigParserTest {
                         maskFields: [customerId]
                 """);
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
                 () -> new GeneratorConfigParser().parse(config));
         assertTrue(ex.getMessage().contains("audit.maskFields"));
+    }
+
+    @Test
+    void parsesAuthRequiredAndClassificationMetadata() throws Exception {
+        Path config = tempDir.resolve("mcp-generator.yaml");
+        Files.writeString(config, """
+                mcp:
+                  tools:
+                    - operationId: createOrder
+                      authRequired: true
+                      classification: [pii, internal]
+                """);
+
+        GeneratorOverrides overrides = new GeneratorConfigParser().parse(config);
+
+        assertEquals(1, overrides.mcp().tools().size());
+        assertTrue(overrides.mcp().tools().get(0).securityPolicy().authRequired());
+        assertEquals(List.of("pii", "internal"), overrides.mcp().tools().get(0).tags());
+    }
+
+    @Test
+    void failsWhenAuthRequiredConflictsWithSecurityAuthenticated() throws Exception {
+        Path config = tempDir.resolve("mcp-generator.yaml");
+        Files.writeString(config, """
+                mcp:
+                  tools:
+                    - operationId: createOrder
+                      authRequired: true
+                      security:
+                        authenticated: false
+                """);
+
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+                () -> new GeneratorConfigParser().parse(config));
+        assertTrue(ex.getMessage().contains("Conflicting boolean values"));
+    }
+
+    @Test
+    void failsWhenAuditMaskFieldsContainBlankOrDuplicates() throws Exception {
+        Path config = tempDir.resolve("mcp-generator.yaml");
+        Files.writeString(config, """
+                mcp:
+                  tools:
+                    - operationId: createOrder
+                      audit:
+                        enabled: true
+                        maskFields: [password, "   ", password]
+                """);
+
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+                () -> new GeneratorConfigParser().parse(config));
+        assertTrue(ex.getMessage().contains("maskFields"));
+    }
+
+    @Test
+    void failsForNonPositiveRateLimit() throws Exception {
+        Path config = tempDir.resolve("mcp-generator.yaml");
+        Files.writeString(config, """
+                mcp:
+                  tools:
+                    - operationId: createOrder
+                      rateLimit:
+                        requestsPerMinute: 0
+                """);
+
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+                () -> new GeneratorConfigParser().parse(config));
+        assertTrue(ex.getMessage().contains("rateLimit.requestsPerMinute"));
+    }
+
+    @Test
+    void failsForUnsupportedToolOverrideMetadataKeys() throws Exception {
+        Path config = tempDir.resolve("mcp-generator.yaml");
+        Files.writeString(config, """
+                mcp:
+                  tools:
+                    - operationId: createOrder
+                      authz: required
+                """);
+
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+                () -> new GeneratorConfigParser().parse(config));
+        assertTrue(ex.getMessage().contains("Unsupported key"));
     }
 }

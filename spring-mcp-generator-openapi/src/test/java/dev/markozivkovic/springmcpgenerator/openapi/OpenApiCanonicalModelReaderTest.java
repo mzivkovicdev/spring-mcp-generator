@@ -120,8 +120,7 @@ class OpenApiCanonicalModelReaderTest {
                       exposure:
                         exposed: false
                         level: internal
-                      security:
-                        authenticated: true
+                      authRequired: true
                       audit:
                         enabled: true
                         maskFields: [customerId]
@@ -138,7 +137,7 @@ class OpenApiCanonicalModelReaderTest {
         assertEquals(List.of("custom", "write"), tool.tags());
         assertTrue(!tool.exposurePolicy().exposed());
         assertEquals("internal", tool.exposurePolicy().level());
-        assertTrue(tool.securityPolicy().authenticated());
+        assertTrue(tool.securityPolicy().authRequired());
         assertTrue(tool.auditPolicy().enabled());
         assertEquals(List.of("customerId"), tool.auditPolicy().maskFields());
         assertEquals(50, tool.rateLimitPolicy().requestsPerMinute());
