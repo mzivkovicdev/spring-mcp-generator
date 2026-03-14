@@ -1,9 +1,16 @@
 package dev.markozivkovic.springmcpgenerator.maven;
 
 import java.io.File;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import dev.markozivkovic.springmcpgenerator.codegen.SpringBootMcpProjectGenerator;
+import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
 import dev.markozivkovic.springmcpgenerator.core.model.GeneratorSpec;
+import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
 import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
 import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringControllerScanner;
 import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringMvcCanonicalModelReader;
@@ -38,15 +45,71 @@ public class GenerateFromControllersMojo extends AbstractGeneratorMojo {
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         try {
+            SpringControllerScanner scanner = new SpringControllerScanner();
             ControllerScanInputResolver.ScanInput input = scanInputResolver.resolve(
                     controllerScanPath,
                     controllerScanMode,
                     projectBuildOutputDirectory,
                     projectSourceDirectory
             );
+            SpringControllerScanner.ControllerScanReport report = analyze(scanner, input);
+
+            long supportedCount = report.operations().stream().filter(SpringControllerScanner.ControllerMethodAnalysis::supported).count();
+            long unsupportedCount = report.operations().size() - supportedCount;
+            int controllerCount = countControllers(report);
+
+            getLog().info("Controller-driven generation analysis complete.");
+            getLog().info("Input path: " + input.path());
+            getLog().info("Scan mode: " + input.mode());
+            getLog().info("Controllers discovered: " + controllerCount);
+            getLog().info("Mapped operations: " + report.operations().size());
+            getLog().info("Supported operations: " + supportedCount);
+            getLog().info("Unsupported operations: " + unsupportedCount);
+
+            report.operations().stream()
+                    .sorted((left, right) -> {
+                        int byController = left.controllerClass().compareTo(right.controllerClass());
+                        if (byController != 0) {
+                            return byController;
+                        }
+                        return left.methodSignature().compareTo(right.methodSignature());
+                    })
+                    .forEach(operation -> {
+                        String methodName = methodName(operation.methodSignature());
+                        if (operation.supported()) {
+                            String parameterSummary = formatNonBodyParameters(operation.inputFields());
+                            String requestBodySummary = formatRequestBody(operation.inputFields());
+                            getLog().info(" [SUPPORTED] " + operation.controllerClass() + "#" + methodName
+                                    + " | " + operation.httpMethod() + " " + operation.path()
+                                    + " | tool=" + operation.toolName() + " (" + operation.operationId() + ")"
+                                    + " | params: " + parameterSummary
+                                    + " | requestBody: " + requestBodySummary);
+                        } else {
+                            String endpoint = operation.httpMethod() == null || operation.path() == null
+                                    ? "endpoint=unknown"
+                                    : "endpoint=" + operation.httpMethod() + " " + operation.path();
+                            getLog().warn(" [UNSUPPORTED] " + operation.controllerClass() + "#" + methodName
+                                    + " | " + endpoint + " | reason: " + operation.detail());
+                        }
+                    });
+
+            if (report.operations().isEmpty()) {
+                throw new MojoFailureException("No request-mapped methods discovered in @RestController classes.");
+            }
+            if (unsupportedCount > 0 && failOnUnsupported) {
+                String firstUnsupported = report.operations().stream()
+                        .filter(operation -> !operation.supported())
+                        .findFirst()
+                        .map(operation -> operation.controllerClass() + "#"
+                                + methodName(operation.methodSignature()) + ": " + operation.detail())
+                        .orElse("Unknown unsupported controller pattern.");
+                throw new MojoFailureException("Controller generation found unsupported patterns ("
+                        + unsupportedCount + "). First issue: " + firstUnsupported
+                        + ". Re-run with -DspringMcp.failOnUnsupported=false to generate only supported operations.");
+            }
 
             GeneratorExecutionEngine engine = new GeneratorExecutionEngine(
-                    new SpringMvcCanonicalModelReader(new SpringControllerScanner(), input.mode(), failOnUnsupported),
+                    new SpringMvcCanonicalModelReader(scanner, input.mode(), false),
                     new SpringBootMcpProjectGenerator()
             );
             GeneratorExecutionRequest request = new GeneratorExecutionRequest(
@@ -58,14 +121,87 @@ public class GenerateFromControllersMojo extends AbstractGeneratorMojo {
             GeneratorSpec spec = engine.generate(request);
 
             getLog().info("Controller-driven MCP generation complete.");
-            getLog().info("Input path: " + input.path());
-            getLog().info("Scan mode: " + input.mode());
+            getLog().info("Included operations in generated project: " + spec.mcpServerSpec().tools().size());
+            spec.mcpServerSpec().tools().stream()
+                    .sorted(Comparator.comparing(ToolDefinition::operationId))
+                    .forEach(tool -> getLog().info(" [GENERATED] " + tool.httpMethod() + " " + tool.path()
+                            + " -> " + tool.toolName() + " (" + tool.operationId() + ")"));
             getLog().info("Generated MCP server project for " + spec.mcpServerSpec().tools().size() + " tool(s)");
             getLog().info("Output directory: " + outputDirectory);
+        } catch (MojoFailureException e) {
+            throw e;
         } catch (GeneratorValidationException | IllegalArgumentException e) {
             throw new MojoFailureException(e.getMessage(), e);
         } catch (Exception e) {
             throw new MojoExecutionException("Unexpected controller-driven generation failure", e);
         }
+    }
+
+    private SpringControllerScanner.ControllerScanReport analyze(
+            SpringControllerScanner scanner,
+            ControllerScanInputResolver.ScanInput input
+    ) {
+        return switch (input.mode()) {
+            case "compiled" -> scanner.analyzeCompiledClasses(input.path());
+            case "source" -> scanner.analyzeSourceDirectory(input.path());
+            default -> throw new IllegalArgumentException("Unexpected scan mode: " + input.mode());
+        };
+    }
+
+    private int countControllers(SpringControllerScanner.ControllerScanReport report) {
+        Set<String> controllers = new LinkedHashSet<>();
+        for (SpringControllerScanner.ControllerMethodAnalysis operation : report.operations()) {
+            controllers.add(operation.controllerClass());
+        }
+        return controllers.size();
+    }
+
+    private String methodName(String signature) {
+        int nameEnd = signature.indexOf('(');
+        if (nameEnd < 0) {
+            return signature;
+        }
+        int methodStart = signature.lastIndexOf('.', nameEnd);
+        if (methodStart < 0) {
+            return signature;
+        }
+        return signature.substring(methodStart + 1, nameEnd);
+    }
+
+    private String formatNonBodyParameters(List<SchemaField> inputFields) {
+        if (inputFields == null || inputFields.isEmpty()) {
+            return "none";
+        }
+        return inputFields.stream()
+                .filter(field -> !"requestBody".equals(field.source()))
+                .sorted(Comparator
+                        .comparing((SchemaField field) -> sourceSortOrder(field.source()))
+                        .thenComparing(SchemaField::name))
+                .map(field -> field.name() + ":" + field.type()
+                        + "(" + (field.required() ? "required" : "optional") + ")")
+                .collect(Collectors.collectingAndThen(Collectors.joining(", "),
+                        value -> value.isBlank() ? "none" : value));
+    }
+
+    private String formatRequestBody(List<SchemaField> inputFields) {
+        if (inputFields == null || inputFields.isEmpty()) {
+            return "none";
+        }
+        return inputFields.stream()
+                .filter(field -> "requestBody".equals(field.source()))
+                .sorted(Comparator.comparing(SchemaField::name))
+                .map(field -> field.name() + ":" + field.type()
+                        + "(" + (field.required() ? "required" : "optional") + ")")
+                .collect(Collectors.collectingAndThen(Collectors.joining(", "),
+                        value -> value.isBlank() ? "none" : value));
+    }
+
+    private int sourceSortOrder(String source) {
+        return switch (source) {
+            case "path" -> 0;
+            case "query" -> 1;
+            case "header" -> 2;
+            default -> 9;
+        };
     }
 }
