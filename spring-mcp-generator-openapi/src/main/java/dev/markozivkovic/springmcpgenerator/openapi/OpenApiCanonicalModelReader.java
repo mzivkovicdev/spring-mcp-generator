@@ -160,7 +160,6 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
         return TOOL_OVERRIDE_APPLIER.apply(baseTools, overrides);
     }
 
-    @SuppressWarnings("unchecked")
     private Map<String, Schema<?>> extractComponentSchemas(OpenAPI openApi) {
         if (openApi.getComponents() == null || openApi.getComponents().getSchemas() == null) {
             return Map.of();
@@ -729,7 +728,6 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
         }
     }
 
-    @SuppressWarnings("unchecked")
     private Map<String, Schema<?>> extractProperties(Schema<?> schema) {
         if (schema.getProperties() == null || schema.getProperties().isEmpty()) {
             return Map.of();

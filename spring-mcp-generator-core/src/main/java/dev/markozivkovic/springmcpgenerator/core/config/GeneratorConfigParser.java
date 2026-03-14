@@ -185,7 +185,6 @@ public class GeneratorConfigParser {
         return new RateLimitPolicy(rpm);
     }
 
-    @SuppressWarnings("unchecked")
     private Map<String, Object> asStringObjectMap(Map<?, ?> input, String fieldName) {
         Map<String, Object> output = new LinkedHashMap<>();
         for (Map.Entry<?, ?> entry : input.entrySet()) {
