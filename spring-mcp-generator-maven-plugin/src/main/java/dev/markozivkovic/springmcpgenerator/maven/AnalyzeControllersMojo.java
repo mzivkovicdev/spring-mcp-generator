@@ -85,17 +85,21 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
                         return left.methodSignature().compareTo(right.methodSignature());
                     })
                     .forEach(operation -> {
+                        String methodName = methodName(operation.methodSignature());
                         if (operation.supported()) {
-                            String parameterSummary = formatInputParameters(operation.inputFields());
-                            getLog().info(" [SUPPORTED] " + operation.httpMethod() + " " + operation.path()
-                                    + " -> " + operation.toolName() + " (" + operation.operationId() + ")"
-                                    + " | params: " + parameterSummary);
+                            String parameterSummary = formatNonBodyParameters(operation.inputFields());
+                            String requestBodySummary = formatRequestBody(operation.inputFields());
+                            getLog().info(" [SUPPORTED] " + operation.controllerClass() + "#" + methodName
+                                    + " | " + operation.httpMethod() + " " + operation.path()
+                                    + " | tool=" + operation.toolName() + " (" + operation.operationId() + ")"
+                                    + " | params: " + parameterSummary
+                                    + " | requestBody: " + requestBodySummary);
                         } else {
                             String endpoint = operation.httpMethod() == null || operation.path() == null
-                                    ? ""
-                                    : operation.httpMethod() + " " + operation.path() + " ";
-                            getLog().warn(" [UNSUPPORTED] " + endpoint + operation.controllerClass() + "#"
-                                    + methodName(operation.methodSignature()) + " -> " + operation.detail());
+                                    ? "endpoint=unknown"
+                                    : "endpoint=" + operation.httpMethod() + " " + operation.path();
+                            getLog().warn(" [UNSUPPORTED] " + operation.controllerClass() + "#" + methodName
+                                    + " | " + endpoint + " | reason: " + operation.detail());
                         }
                     });
 
@@ -190,15 +194,47 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
      * @param inputFields canonical input fields mapped from controller method parameters
      * @return comma-separated parameter summary or {@code none} when there are no parameters
      */
-    private String formatInputParameters(List<SchemaField> inputFields) {
+    private String formatNonBodyParameters(List<SchemaField> inputFields) {
         if (inputFields == null || inputFields.isEmpty()) {
             return "none";
         }
         return inputFields.stream()
+                .filter(field -> !"requestBody".equals(field.source()))
+                .sorted(Comparator
+                        .comparing((SchemaField field) -> sourceSortOrder(field.source()))
+                        .thenComparing(SchemaField::name))
+                .map(field -> field.name() + ":" + field.type()
+                        + "(" + (field.required() ? "required" : "optional") + ")")
+                .collect(Collectors.collectingAndThen(Collectors.joining(", "),
+                        value -> value.isBlank() ? "none" : value));
+    }
+
+    /**
+     * Formats request body fields from canonical input fields into a one-line summary.
+     *
+     * @param inputFields canonical input fields mapped from controller method parameters
+     * @return comma-separated request body field summary or {@code none} when no request body is present
+     */
+    private String formatRequestBody(List<SchemaField> inputFields) {
+        if (inputFields == null || inputFields.isEmpty()) {
+            return "none";
+        }
+        return inputFields.stream()
+                .filter(field -> "requestBody".equals(field.source()))
                 .sorted(Comparator.comparing(SchemaField::name))
                 .map(field -> field.name() + ":" + field.type()
                         + "(" + (field.required() ? "required" : "optional") + ")")
-                .collect(Collectors.joining(", "));
+                .collect(Collectors.collectingAndThen(Collectors.joining(", "),
+                        value -> value.isBlank() ? "none" : value));
+    }
+
+    private int sourceSortOrder(String source) {
+        return switch (source) {
+            case "path" -> 0;
+            case "query" -> 1;
+            case "header" -> 2;
+            default -> 9;
+        };
     }
 
     /**

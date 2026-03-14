@@ -29,6 +29,7 @@ class AnalyzeControllersMojoTest {
                 package demo;
 
                 import org.springframework.web.bind.annotation.GetMapping;
+                import org.springframework.web.bind.annotation.RequestHeader;
                 import org.springframework.web.bind.annotation.RequestParam;
                 import org.springframework.web.bind.annotation.RestController;
 
@@ -36,7 +37,10 @@ class AnalyzeControllersMojoTest {
                 public class OrdersController {
 
                     @GetMapping(\"/orders\")
-                    public String list(@RequestParam(name = \"q\", required = false) String q) {
+                    public String list(
+                            @RequestParam(name = \"q\", required = false) String q,
+                            @RequestHeader(name = \"X-Trace-Id\", required = false) String traceId
+                    ) {
                         return \"ok\";
                     }
                 }
@@ -54,10 +58,55 @@ class AnalyzeControllersMojoTest {
         assertTrue(content.contains("\"path\": \"/orders\""));
         assertTrue(content.contains("\"toolName\": \"orders_controller_list\""));
         assertTrue(content.contains("\"name\": \"query.q\""));
+        assertTrue(content.contains("\"name\": \"header.x_trace_id\""));
         assertTrue(content.contains("\"type\": \"string\""));
         assertTrue(log.infoLines.stream().anyMatch(line ->
-                line.contains("[SUPPORTED] GET /orders -> orders_controller_list")
-                        && line.contains("params: query.q:string(optional)")));
+                line.contains("[SUPPORTED] demo.OrdersController#list")
+                        && line.contains("GET /orders")
+                        && line.contains("tool=orders_controller_list (OrdersController.list)")
+                        && line.contains("params: query.q:string(optional), header.x_trace_id:string(optional)")
+                        && line.contains("requestBody: none")));
+    }
+
+    @Test
+    void logsRequestBodySummaryForSupportedControllerMethods() throws Exception {
+        Path sourceRoot = tempDir.resolve("src-body");
+        Path packageDir = sourceRoot.resolve("demo");
+        Files.createDirectories(packageDir);
+
+        Files.writeString(packageDir.resolve("CreateController.java"), """
+                package demo;
+
+                import org.springframework.web.bind.annotation.PathVariable;
+                import org.springframework.web.bind.annotation.PostMapping;
+                import org.springframework.web.bind.annotation.RequestBody;
+                import org.springframework.web.bind.annotation.RestController;
+
+                @RestController
+                public class CreateController {
+
+                    @PostMapping(\"/orders/{orderId}\")
+                    public String create(@PathVariable(\"orderId\") String orderId, @RequestBody CreateRequest request) {
+                        return \"ok\";
+                    }
+                }
+
+                class CreateRequest {
+                    String customerId;
+                }
+                """);
+
+        Path report = tempDir.resolve("controller-analysis-body.json");
+        CapturingLog log = new CapturingLog();
+
+        AnalyzeControllersMojo mojo = configuredMojo(sourceRoot, report, true, log);
+        mojo.execute();
+
+        assertTrue(log.infoLines.stream().anyMatch(line ->
+                line.contains("[SUPPORTED] demo.CreateController#create")
+                        && line.contains("POST /orders/{orderId}")
+                        && line.contains("params: path.orderId:string(required)")
+                        && line.contains("requestBody: customerId:string(required)")));
     }
 
     @Test

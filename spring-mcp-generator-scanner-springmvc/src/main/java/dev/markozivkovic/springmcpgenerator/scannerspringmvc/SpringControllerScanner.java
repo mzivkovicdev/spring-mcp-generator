@@ -360,6 +360,26 @@ public class SpringControllerScanner {
                 continue;
             }
 
+            RequestHeader requestHeader = parameter.getAnnotation(RequestHeader.class);
+            if (requestHeader != null) {
+                String parameterName = resolveNamedParameter(
+                        requestHeader.name(),
+                        requestHeader.value(),
+                        parameter,
+                        context(controllerClass, method, "@RequestHeader")
+                );
+                boolean required = requestHeader.required()
+                        && ValueConstants.DEFAULT_NONE.equals(requestHeader.defaultValue());
+                fields.add(new SchemaField(
+                        normalizeHeaderFieldName(parameterName),
+                        toPrimitiveInputType(parameter.getParameterizedType(), context(controllerClass, method, "request header")),
+                        required,
+                        "",
+                        "header"
+                ));
+                continue;
+            }
+
             RequestBody requestBody = parameter.getAnnotation(RequestBody.class);
             if (requestBody != null) {
                 requestBodyCount++;
@@ -384,10 +404,6 @@ public class SpringControllerScanner {
             if (parameter.isAnnotationPresent(RequestPart.class)) {
                 throw unsupported(controllerClass, method,
                         "@RequestPart is unsupported in this iteration.");
-            }
-            if (parameter.isAnnotationPresent(RequestHeader.class)) {
-                throw unsupported(controllerClass, method,
-                        "@RequestHeader is unsupported in this iteration.");
             }
             if (parameter.isAnnotationPresent(CookieValue.class)) {
                 throw unsupported(controllerClass, method,
@@ -887,9 +903,25 @@ public class SpringControllerScanner {
         return switch (source) {
             case "path" -> 0;
             case "query" -> 1;
-            case "requestBody" -> 2;
+            case "header" -> 2;
+            case "requestBody" -> 3;
             default -> 9;
         };
+    }
+
+    private String normalizeHeaderFieldName(String headerName) {
+        String normalized = headerName
+                .replaceAll("([a-z0-9])([A-Z])", "$1_$2")
+                .replaceAll("[^A-Za-z0-9]+", "_")
+                .replaceAll("_+", "_")
+                .replaceAll("^_+|_+$", "")
+                .toLowerCase(Locale.ROOT);
+
+        if (normalized.isBlank()) {
+            throw new GeneratorValidationException("Header parameter name '" + headerName
+                    + "' cannot be mapped to canonical input field name.");
+        }
+        return "header." + normalized;
     }
 
     private String deriveToolName(String operationId) {
