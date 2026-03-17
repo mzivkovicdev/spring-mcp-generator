@@ -1,0 +1,241 @@
+package dev.markozivkovic.springmcpgenerator.maven;
+
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import dev.markozivkovic.springmcpgenerator.codegen.SpringBootMcpProjectGenerator;
+import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
+import dev.markozivkovic.springmcpgenerator.scannerservice.ServiceMethodScanner;
+import dev.markozivkovic.springmcpgenerator.scannerservice.SpringServiceCanonicalModelReader;
+import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringControllerScanner;
+import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringMvcCanonicalModelReader;
+
+class GeneratedProjectSmokeFixturesIntegrationTest {
+
+    private static final String FIXTURE_ROOT = "fixtures/smoke";
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void openApiFixtureGeneratesBuildableProject() throws Exception {
+        Path fixture = fixturePath("openapi");
+        Path output = tempDir.resolve("generated-openapi-smoke");
+        String basePackage = "dev.markozivkovic.generated.smoke.openapi";
+
+        GeneratorExecutionRequest request = new GeneratorExecutionRequest(
+                fixture.resolve("openapi.yaml"),
+                fixture.resolve("mcp-generator.yaml"),
+                output,
+                defaults("smoke-openapi-server", basePackage, "OpenAPI Smoke MCP Server", "Generated from OpenAPI fixture")
+        );
+
+        new GeneratorExecutionEngine().generate(request);
+
+        assertGeneratedProjectStructure(
+                "openapi",
+                output,
+                basePackage,
+                "SmokeOpenapiServerApplication",
+                List.of("CreateOrderToolHandler", "GetOrderToolHandler", "ListOrdersToolHandler")
+        );
+
+        String createHandler = Files.readString(javaFile(output, basePackage, "tools/CreateOrderToolHandler.java"));
+        assertTrue(createHandler.contains("\"internal\""), "OpenAPI smoke fixture did not propagate exposure metadata.");
+        assertTrue(createHandler.contains("List.of(\"customerId\")"),
+                "OpenAPI smoke fixture did not propagate audit mask fields.");
+
+        assertGeneratedProjectBuilds("openapi", output);
+    }
+
+    @Test
+    void controllerFixtureGeneratesBuildableProject() throws Exception {
+        Path fixture = fixturePath("controller");
+        Path output = tempDir.resolve("generated-controller-smoke");
+        String basePackage = "dev.markozivkovic.generated.smoke.controllers";
+
+        GeneratorExecutionRequest request = new GeneratorExecutionRequest(
+                fixture.resolve("src"),
+                fixture.resolve("mcp-generator.yaml"),
+                output,
+                defaults("smoke-controller-server", basePackage, "Controller Smoke MCP Server", "Generated from controller fixture")
+        );
+
+        GeneratorExecutionEngine engine = new GeneratorExecutionEngine(
+                new SpringMvcCanonicalModelReader(new SpringControllerScanner(), "source", true),
+                new SpringBootMcpProjectGenerator()
+        );
+        engine.generate(request);
+
+        assertGeneratedProjectStructure(
+                "controller",
+                output,
+                basePackage,
+                "SmokeControllerServerApplication",
+                List.of("OrdersControllerCreateOrderToolHandler", "OrdersControllerGetOrderToolHandler")
+        );
+
+        String createHandler = Files.readString(
+                javaFile(output, basePackage, "tools/OrdersControllerCreateOrderToolHandler.java"));
+        assertTrue(createHandler.contains("\"internal\""),
+                "Controller smoke fixture did not propagate exposure metadata.");
+        assertTrue(createHandler.contains("List.of(\"customerId\")"),
+                "Controller smoke fixture did not propagate audit mask fields.");
+
+        assertGeneratedProjectBuilds("controller", output);
+    }
+
+    @Test
+    void serviceFixtureGeneratesBuildableProject() throws Exception {
+        Path fixture = fixturePath("service");
+        Path output = tempDir.resolve("generated-service-smoke");
+        String basePackage = "dev.markozivkovic.generated.smoke.services";
+
+        GeneratorExecutionRequest request = new GeneratorExecutionRequest(
+                fixture.resolve("src"),
+                fixture.resolve("mcp-generator.yaml"),
+                output,
+                defaults("smoke-service-server", basePackage, "Service Smoke MCP Server", "Generated from service fixture")
+        );
+
+        GeneratorExecutionEngine engine = new GeneratorExecutionEngine(
+                new SpringServiceCanonicalModelReader(new ServiceMethodScanner(), "source", true),
+                new SpringBootMcpProjectGenerator()
+        );
+        engine.generate(request);
+
+        assertGeneratedProjectStructure(
+                "service",
+                output,
+                basePackage,
+                "SmokeServiceServerApplication",
+                List.of("OrdersServiceCreateOrderToolHandler", "OrdersServiceGetOrderToolHandler")
+        );
+
+        String createHandler = Files.readString(
+                javaFile(output, basePackage, "tools/OrdersServiceCreateOrderToolHandler.java"));
+        assertTrue(createHandler.contains("\"internal\""),
+                "Service smoke fixture did not propagate exposure metadata.");
+        assertTrue(createHandler.contains("List.of(\"request.customerId\")"),
+                "Service smoke fixture did not propagate audit mask fields.");
+
+        assertGeneratedProjectBuilds("service", output);
+    }
+
+    private GeneratorProjectSpec defaults(
+            String artifactId,
+            String basePackage,
+            String projectName,
+            String description
+    ) {
+        return new GeneratorProjectSpec(
+                "dev.markozivkovic",
+                artifactId,
+                "0.1.0-SNAPSHOT",
+                basePackage,
+                projectName,
+                description
+        );
+    }
+
+    private void assertGeneratedProjectStructure(
+            String fixtureName,
+            Path output,
+            String basePackage,
+            String applicationClassName,
+            List<String> handlerClasses
+    ) {
+        assertTrue(Files.exists(output.resolve("pom.xml")),
+                "Fixture '" + fixtureName + "' did not generate pom.xml at " + output + ".");
+        assertTrue(Files.exists(output.resolve("README.md")),
+                "Fixture '" + fixtureName + "' did not generate README.md at " + output + ".");
+        assertTrue(Files.exists(output.resolve("src/main/resources/application.yml")),
+                "Fixture '" + fixtureName + "' did not generate application.yml at " + output + ".");
+
+        assertTrue(Files.exists(javaFile(output, basePackage, applicationClassName + ".java")),
+                "Fixture '" + fixtureName + "' did not generate application class '" + applicationClassName + "'.");
+        assertTrue(Files.exists(javaFile(output, basePackage, "config/McpServerConfiguration.java")),
+                "Fixture '" + fixtureName + "' did not generate MCP configuration class.");
+        assertTrue(Files.exists(javaFile(output, basePackage, "config/ToolRegistration.java")),
+                "Fixture '" + fixtureName + "' did not generate ToolRegistration class.");
+        assertTrue(Files.exists(javaFile(output, basePackage, "client/UpstreamApiClient.java")),
+                "Fixture '" + fixtureName + "' did not generate UpstreamApiClient class.");
+
+        for (String handlerClass : handlerClasses) {
+            assertTrue(Files.exists(javaFile(output, basePackage, "tools/" + handlerClass + ".java")),
+                    "Fixture '" + fixtureName + "' did not generate expected handler '" + handlerClass + "'.");
+        }
+    }
+
+    private Path fixturePath(String relativePath) throws Exception {
+        String fixtureResourcePath = FIXTURE_ROOT + "/" + relativePath;
+        URL resource = Thread.currentThread().getContextClassLoader().getResource(fixtureResourcePath);
+        assertNotNull(resource, "Missing smoke fixture resource: " + fixtureResourcePath);
+        return Path.of(resource.toURI());
+    }
+
+    private Path javaFile(Path outputDirectory, String basePackage, String relativeJavaPath) {
+        return outputDirectory.resolve("src/main/java")
+                .resolve(basePackage.replace('.', '/'))
+                .resolve(relativeJavaPath);
+    }
+
+    private void assertGeneratedProjectBuilds(String fixtureName, Path projectDir) throws Exception {
+        Path localRepoDir = tempDir.resolve("generated-m2").resolve(fixtureName);
+        Files.createDirectories(localRepoDir);
+
+        List<String> command = new ArrayList<>();
+        command.add(isWindows() ? "mvn.cmd" : "mvn");
+        command.add("-q");
+        command.add("-DskipTests");
+        command.add("package");
+        command.add("-Dmaven.repo.local=" + localRepoDir.toAbsolutePath());
+
+        ProcessBuilder builder = new ProcessBuilder(command);
+        builder.directory(projectDir.toFile());
+        builder.redirectErrorStream(true);
+
+        Process process = builder.start();
+        StringBuilder output = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                output.append(line).append(System.lineSeparator());
+            }
+        }
+
+        boolean finished = process.waitFor(Duration.ofMinutes(4).toSeconds(), TimeUnit.SECONDS);
+        if (!finished) {
+            process.destroyForcibly();
+            fail("Smoke fixture '" + fixtureName + "' timed out while building generated project at "
+                    + projectDir.toAbsolutePath() + ". Command: " + String.join(" ", command));
+        }
+
+        int exitCode = process.exitValue();
+        if (exitCode != 0) {
+            fail("Smoke fixture '" + fixtureName + "' failed to build generated project at "
+                    + projectDir.toAbsolutePath() + ". Command: " + String.join(" ", command)
+                    + System.lineSeparator()
+                    + output);
+        }
+    }
+
+    private boolean isWindows() {
+        return System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win");
+    }
+}

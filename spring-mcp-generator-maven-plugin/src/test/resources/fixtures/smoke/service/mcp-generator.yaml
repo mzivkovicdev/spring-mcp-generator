@@ -1,0 +1,14 @@
+mcp:
+  tools:
+    - operationId: OrdersService.createOrder
+      exposure:
+        exposed: false
+        level: internal
+      authRequired: true
+      audit:
+        enabled: true
+        maskFields: [request.customerId]
+      rateLimit:
+        requestsPerMinute: 12
+    - operationId: OrdersService.getOrder
+      enabled: true
