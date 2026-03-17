@@ -38,6 +38,9 @@ public class AnalyzeServicesMojo extends AbstractGeneratorMojo {
     @Parameter(property = "springMcp.serviceAnalysisOutputFile", defaultValue = "${project.build.directory}/service-analysis.json")
     private File serviceAnalysisOutputFile;
 
+    @Parameter(property = "springMcp.serviceAnalysisExportFormat", defaultValue = "json")
+    private String serviceAnalysisExportFormat;
+
     @Parameter(property = "springMcp.failOnUnsupported", defaultValue = "true")
     private boolean failOnUnsupported;
 
@@ -58,6 +61,10 @@ public class AnalyzeServicesMojo extends AbstractGeneratorMojo {
                     projectSourceDirectory
             );
             ServiceMethodScanner.ServiceScanReport report = analyze(scanner, input);
+            AnalysisExportFormat exportFormat = AnalysisExportFormat.parse(
+                    serviceAnalysisExportFormat,
+                    "service analysis"
+            );
 
             long exposedCount = report.methods().stream().filter(ServiceMethodScanner.ServiceMethodAnalysis::exposed).count();
             long unsupportedCount = report.methods().stream()
@@ -111,7 +118,7 @@ public class AnalyzeServicesMojo extends AbstractGeneratorMojo {
                     });
 
             if (writeServiceAnalysis) {
-                writeReport(report, input, serviceCount);
+                writeReport(report, input, serviceCount, exportFormat);
             }
 
             if (unsupportedCount > 0 && failOnUnsupported) {
@@ -140,7 +147,8 @@ public class AnalyzeServicesMojo extends AbstractGeneratorMojo {
     private void writeReport(
             ServiceMethodScanner.ServiceScanReport report,
             ServiceScanInputResolver.ScanInput input,
-            int serviceCount
+            int serviceCount,
+            AnalysisExportFormat exportFormat
     ) throws MojoExecutionException {
         Path outputPath = serviceAnalysisOutputFile.toPath();
         try {
@@ -148,14 +156,17 @@ public class AnalyzeServicesMojo extends AbstractGeneratorMojo {
                 Files.createDirectories(outputPath.getParent());
             }
 
-            String json = ServiceAnalysisReportWriter.toJson(
-                    report,
-                    input.path().toAbsolutePath().toString(),
-                    input.mode(),
-                    serviceCount
-            );
+            String json = switch (exportFormat) {
+                case JSON -> ServiceAnalysisReportWriter.toJson(
+                        report,
+                        input.path().toAbsolutePath().toString(),
+                        input.mode(),
+                        serviceCount
+                );
+            };
             Files.writeString(outputPath, json);
-            getLog().info("Service analysis report written to: " + outputPath.toAbsolutePath());
+            getLog().info("Service analysis report written to: " + outputPath.toAbsolutePath()
+                    + " (format: " + exportFormat.value() + ")");
         } catch (Exception e) {
             throw new MojoExecutionException("Failed writing service analysis report to " + outputPath, e);
         }

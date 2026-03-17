@@ -37,6 +37,9 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
     @Parameter(property = "springMcp.controllerAnalysisOutputFile", defaultValue = "${project.build.directory}/controller-analysis.json")
     private File controllerAnalysisOutputFile;
 
+    @Parameter(property = "springMcp.controllerAnalysisExportFormat", defaultValue = "json")
+    private String controllerAnalysisExportFormat;
+
     @Parameter(property = "springMcp.failOnUnsupported", defaultValue = "true")
     private boolean failOnUnsupported;
 
@@ -63,6 +66,10 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
                     projectSourceDirectory
             );
             SpringControllerScanner.ControllerScanReport report = analyze(scanner, input);
+            AnalysisExportFormat exportFormat = AnalysisExportFormat.parse(
+                    controllerAnalysisExportFormat,
+                    "controller analysis"
+            );
 
             long supportedCount = report.operations().stream().filter(SpringControllerScanner.ControllerMethodAnalysis::supported).count();
             long unsupportedCount = report.operations().size() - supportedCount;
@@ -104,7 +111,7 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
                     });
 
             if (writeControllerAnalysis) {
-                writeReport(report, input, controllerCount);
+                writeReport(report, input, controllerCount, exportFormat);
             }
 
             if (unsupportedCount > 0 && failOnUnsupported) {
@@ -135,7 +142,8 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
     private void writeReport(
             SpringControllerScanner.ControllerScanReport report,
             ControllerScanInputResolver.ScanInput input,
-            int controllerCount
+            int controllerCount,
+            AnalysisExportFormat exportFormat
     ) throws MojoExecutionException {
         Path outputPath = controllerAnalysisOutputFile.toPath();
         try {
@@ -143,14 +151,17 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
                 Files.createDirectories(outputPath.getParent());
             }
 
-            String json = ControllerAnalysisReportWriter.toJson(
-                    report,
-                    input.path().toAbsolutePath().toString(),
-                    input.mode(),
-                    controllerCount
-            );
+            String json = switch (exportFormat) {
+                case JSON -> ControllerAnalysisReportWriter.toJson(
+                        report,
+                        input.path().toAbsolutePath().toString(),
+                        input.mode(),
+                        controllerCount
+                );
+            };
             Files.writeString(outputPath, json);
-            getLog().info("Controller analysis report written to: " + outputPath.toAbsolutePath());
+            getLog().info("Controller analysis report written to: " + outputPath.toAbsolutePath()
+                    + " (format: " + exportFormat.value() + ")");
         } catch (Exception e) {
             throw new MojoExecutionException("Failed writing controller analysis report to " + outputPath, e);
         }

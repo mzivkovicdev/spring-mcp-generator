@@ -54,9 +54,13 @@ class AnalyzeControllersMojoTest {
 
         assertTrue(Files.exists(report));
         String content = Files.readString(report);
+        assertTrue(content.contains("\"schemaVersion\": \"analysis-export-v1\""));
+        assertTrue(content.contains("\"analysisType\": \"controller\""));
+        assertTrue(content.contains("\"sources\": ["));
         assertTrue(content.contains("\"status\": \"SUPPORTED\""));
         assertTrue(content.contains("\"path\": \"/orders\""));
         assertTrue(content.contains("\"toolName\": \"orders_controller_list\""));
+        assertTrue(content.contains("\"governance\": {"));
         assertTrue(content.contains("\"name\": \"query.q\""));
         assertTrue(content.contains("\"name\": \"header.x_trace_id\""));
         assertTrue(content.contains("\"type\": \"string\""));
@@ -182,6 +186,36 @@ class AnalyzeControllersMojoTest {
         String content = Files.readString(report);
         assertTrue(content.contains("\"status\": \"SUPPORTED\""));
         assertTrue(content.contains("\"status\": \"UNSUPPORTED\""));
+    }
+
+    @Test
+    void failsClearlyForUnsupportedControllerExportFormat() throws Exception {
+        Path sourceRoot = tempDir.resolve("src-invalid-format");
+        Path packageDir = sourceRoot.resolve("demo");
+        Files.createDirectories(packageDir);
+
+        Files.writeString(packageDir.resolve("OrdersController.java"), """
+                package demo;
+
+                import org.springframework.web.bind.annotation.GetMapping;
+                import org.springframework.web.bind.annotation.RestController;
+
+                @RestController
+                public class OrdersController {
+
+                    @GetMapping("/orders")
+                    public String list() {
+                        return "ok";
+                    }
+                }
+                """);
+
+        Path report = tempDir.resolve("controller-analysis-invalid-format.out");
+        AnalyzeControllersMojo mojo = configuredMojo(sourceRoot, report, true, null);
+        setField(mojo, "controllerAnalysisExportFormat", "yaml");
+
+        MojoFailureException ex = assertThrows(MojoFailureException.class, mojo::execute);
+        assertTrue(ex.getMessage().contains("Unsupported controller analysis export format"));
     }
 
     private AnalyzeControllersMojo configuredMojo(

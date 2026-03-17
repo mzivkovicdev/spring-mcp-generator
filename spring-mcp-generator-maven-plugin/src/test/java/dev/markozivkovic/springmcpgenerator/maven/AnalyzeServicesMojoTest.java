@@ -49,9 +49,13 @@ class AnalyzeServicesMojoTest {
 
         assertTrue(Files.exists(report));
         String content = Files.readString(report);
+        assertTrue(content.contains("\"schemaVersion\": \"analysis-export-v1\""));
+        assertTrue(content.contains("\"analysisType\": \"service\""));
+        assertTrue(content.contains("\"sources\": ["));
         assertTrue(content.contains("\"status\": \"EXPOSED\""));
         assertTrue(content.contains("\"operationId\": \"OrdersService.list\""));
         assertTrue(content.contains("\"toolName\": \"orders_service_list\""));
+        assertTrue(content.contains("\"governance\": {"));
         assertTrue(log.infoLines.stream().anyMatch(line ->
                 line.contains("[EXPOSED] demo.OrdersService#list")
                         && line.contains("tool=orders_service_list (OrdersService.list)")
@@ -176,6 +180,36 @@ class AnalyzeServicesMojoTest {
         assertTrue(log.infoLines.stream().anyMatch(line ->
                 line.contains("[NOT_EXPOSED] demo.PlainService#helper")
                         && line.contains("not annotated with @McpTool")));
+    }
+
+    @Test
+    void failsClearlyForUnsupportedServiceExportFormat() throws Exception {
+        Path sourceRoot = tempDir.resolve("src-invalid-format");
+        Path packageDir = sourceRoot.resolve("demo");
+        Files.createDirectories(packageDir);
+
+        Files.writeString(packageDir.resolve("OrdersService.java"), """
+                package demo;
+
+                import org.springframework.stereotype.Service;
+                import dev.markozivkovic.springmcpgenerator.scannerservice.annotation.McpTool;
+
+                @Service
+                public class OrdersService {
+
+                    @McpTool
+                    public String list() {
+                        return "ok";
+                    }
+                }
+                """);
+
+        Path report = tempDir.resolve("service-analysis-invalid-format.out");
+        AnalyzeServicesMojo mojo = configuredMojo(sourceRoot, report, true, null);
+        setField(mojo, "serviceAnalysisExportFormat", "yaml");
+
+        MojoFailureException ex = assertThrows(MojoFailureException.class, mojo::execute);
+        assertTrue(ex.getMessage().contains("Unsupported service analysis export format"));
     }
 
     private AnalyzeServicesMojo configuredMojo(
