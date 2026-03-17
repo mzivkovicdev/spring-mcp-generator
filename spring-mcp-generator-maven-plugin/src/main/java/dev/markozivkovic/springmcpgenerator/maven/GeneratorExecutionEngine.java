@@ -36,9 +36,28 @@ public class GeneratorExecutionEngine {
         return projectGenerator.plan(spec);
     }
 
-    public GeneratorSpec generate(GeneratorExecutionRequest request) {
+    public GenerationExecutionResult previewIncremental(GeneratorExecutionRequest request) {
         GeneratorSpec spec = validate(request);
-        projectGenerator.generate(spec, request.outputDirectory());
-        return spec;
+        List<GenerationFile> plannedFiles = projectGenerator.plan(spec);
+        IncrementalGenerationReport report = IncrementalFileWriter.analyze(plannedFiles, request.outputDirectory());
+        return new GenerationExecutionResult(spec, report);
+    }
+
+    public GenerationExecutionResult generateIncremental(
+            GeneratorExecutionRequest request,
+            boolean overwriteChangedFiles
+    ) {
+        GeneratorSpec spec = validate(request);
+        List<GenerationFile> plannedFiles = projectGenerator.plan(spec);
+        IncrementalGenerationReport report = IncrementalFileWriter.write(
+                plannedFiles,
+                request.outputDirectory(),
+                overwriteChangedFiles
+        );
+        return new GenerationExecutionResult(spec, report);
+    }
+
+    public GeneratorSpec generate(GeneratorExecutionRequest request) {
+        return generateIncremental(request, true).spec();
     }
 }

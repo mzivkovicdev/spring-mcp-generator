@@ -1,6 +1,7 @@
 package dev.markozivkovic.springmcpgenerator.maven;
 
 import java.io.File;
+import java.util.List;
 
 import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
 import org.apache.maven.plugin.AbstractMojo;
@@ -38,6 +39,12 @@ public abstract class AbstractGeneratorMojo extends AbstractMojo {
     @Parameter(property = "springMcp.description", defaultValue = "Generated Spring Boot MCP server")
     protected String generatedDescription;
 
+    @Parameter(property = "springMcp.overwriteChangedFiles", defaultValue = "true")
+    protected boolean overwriteChangedFiles;
+
+    @Parameter(property = "springMcp.logUnchangedFiles", defaultValue = "false")
+    protected boolean logUnchangedFiles;
+
     protected GeneratorExecutionEngine engine() {
         return new GeneratorExecutionEngine();
     }
@@ -60,5 +67,34 @@ public abstract class AbstractGeneratorMojo extends AbstractMojo {
                 outputDirectory.toPath(),
                 defaults()
         );
+    }
+
+    protected void logRegenerationSummary(IncrementalGenerationReport report, boolean dryRunMode) {
+        getLog().info((dryRunMode ? "Dry-run incremental summary: " : "Incremental regeneration summary: ")
+                + "added=" + report.addedCount()
+                + ", changed=" + report.changedCount()
+                + ", unchanged=" + report.unchangedCount()
+                + ", skipped=" + report.skippedCount());
+
+        logChanges(GenerationFileChangeStatus.ADDED, report.filesWithStatus(GenerationFileChangeStatus.ADDED), false);
+        logChanges(GenerationFileChangeStatus.CHANGED, report.filesWithStatus(GenerationFileChangeStatus.CHANGED), false);
+        logChanges(GenerationFileChangeStatus.SKIPPED, report.filesWithStatus(GenerationFileChangeStatus.SKIPPED), true);
+        if (logUnchangedFiles) {
+            logChanges(GenerationFileChangeStatus.UNCHANGED, report.filesWithStatus(GenerationFileChangeStatus.UNCHANGED), false);
+        }
+    }
+
+    private void logChanges(
+            GenerationFileChangeStatus status,
+            List<GenerationFileChange> files,
+            boolean warn
+    ) {
+        for (GenerationFileChange file : files) {
+            if (warn) {
+                getLog().warn(" [" + status + "] " + file.relativePath());
+            } else {
+                getLog().info(" [" + status + "] " + file.relativePath());
+            }
+        }
     }
 }

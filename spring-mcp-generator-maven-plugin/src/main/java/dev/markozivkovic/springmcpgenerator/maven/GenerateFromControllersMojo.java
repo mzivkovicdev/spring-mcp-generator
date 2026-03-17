@@ -118,7 +118,8 @@ public class GenerateFromControllersMojo extends AbstractGeneratorMojo {
                     outputDirectory.toPath(),
                     defaults()
             );
-            GeneratorSpec spec = engine.generate(request);
+            GenerationExecutionResult result = engine.generateIncremental(request, overwriteChangedFiles);
+            GeneratorSpec spec = result.spec();
 
             getLog().info("Controller-driven MCP generation complete.");
             getLog().info("Included operations in generated project: " + spec.mcpServerSpec().tools().size());
@@ -127,7 +128,9 @@ public class GenerateFromControllersMojo extends AbstractGeneratorMojo {
                     .forEach(tool -> getLog().info(" [GENERATED] " + tool.httpMethod() + " " + tool.path()
                             + " -> " + tool.toolName() + " (" + tool.operationId() + ")"));
             getLog().info("Generated MCP server project for " + spec.mcpServerSpec().tools().size() + " tool(s)");
+            getLog().info("Overwrite changed files: " + overwriteChangedFiles);
             getLog().info("Output directory: " + outputDirectory);
+            logRegenerationSummary(result.report(), false);
         } catch (MojoFailureException e) {
             throw e;
         } catch (GeneratorValidationException | IllegalArgumentException e) {
