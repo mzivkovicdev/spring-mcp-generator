@@ -141,6 +141,42 @@ class SpringMvcCanonicalModelReaderTest {
     }
 
     @Test
+    void appliesModernDslOverridesForControllerDerivedTools() throws Exception {
+        Path sourceRoot = createSourceRootWithSingleSupportedController();
+        Path config = tempDir.resolve("mcp-generator-modern-controller.yaml");
+        Files.writeString(config, """
+                mcp:
+                  toolDefaults:
+                    tags: [controllers]
+                    authRequired: true
+                  toolOverrides:
+                    byToolName:
+                      orders_controller_list:
+                        exposedName: controller_list_alias
+                    byOperationId:
+                      OrdersController.list:
+                        description: Controller override
+                        rateLimit:
+                          requestsPerMinute: 12
+                """);
+
+        SpringMvcCanonicalModelReader reader = new SpringMvcCanonicalModelReader(
+                new SpringControllerScanner(),
+                "source",
+                true
+        );
+
+        GeneratorSpec spec = reader.read(sourceRoot, config, defaults());
+
+        assertEquals(1, spec.mcpServerSpec().tools().size());
+        assertEquals("controller_list_alias", spec.mcpServerSpec().tools().get(0).toolName());
+        assertEquals("Controller override", spec.mcpServerSpec().tools().get(0).description());
+        assertEquals(List.of("controllers"), spec.mcpServerSpec().tools().get(0).tags());
+        assertTrue(spec.mcpServerSpec().tools().get(0).authRequired());
+        assertEquals(12, spec.mcpServerSpec().tools().get(0).rateLimitPolicy().requestsPerMinute());
+    }
+
+    @Test
     void rejectsUnknownScanMode() {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> new SpringMvcCanonicalModelReader(new SpringControllerScanner(), "bad-mode", true));

@@ -134,7 +134,7 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
     private List<ToolDefinition> mapTools(OpenAPI openApi, GeneratorOverrides overrides) {
         Map<String, OperationRef> operations = collectOperations(openApi);
         Map<String, Schema<?>> componentSchemas = extractComponentSchemas(openApi);
-        TOOL_OVERRIDE_APPLIER.validateOverrideReferences(operations.keySet(), overrides);
+        TOOL_OVERRIDE_APPLIER.validateOperationSelectors(operations.keySet(), overrides);
 
         List<ToolDefinition> baseTools = new ArrayList<>();
         for (OperationRef operationRef : operations.values()) {
@@ -157,6 +157,10 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
             );
             baseTools.add(baseTool);
         }
+        Set<String> knownToolNames = baseTools.stream()
+                .map(ToolDefinition::toolName)
+                .collect(java.util.stream.Collectors.toSet());
+        TOOL_OVERRIDE_APPLIER.validateOverrideReferences(operations.keySet(), knownToolNames, overrides);
         return TOOL_OVERRIDE_APPLIER.apply(baseTools, overrides);
     }
 

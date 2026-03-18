@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -26,7 +25,14 @@ import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationE
  */
 public class GeneratorConfigParser {
 
-    private static final Set<String> TOOL_OVERRIDE_KEYS = Set.of(
+    private static final Set<String> MCP_KEYS = Set.of(
+            "server",
+            "tools",
+            "toolDefaults",
+            "toolOverrides",
+            "selection"
+    );
+    private static final Set<String> LEGACY_TOOL_OVERRIDE_KEYS = Set.of(
             "operationId",
             "enabled",
             "exposedName",
@@ -39,6 +45,31 @@ public class GeneratorConfigParser {
             "audit",
             "rateLimit"
     );
+    private static final Set<String> MODERN_TOOL_OVERRIDE_KEYS = Set.of(
+            "enabled",
+            "exposedName",
+            "description",
+            "tags",
+            "classification",
+            "authRequired",
+            "exposure",
+            "security",
+            "audit",
+            "rateLimit"
+    );
+    private static final Set<String> TOOL_DEFAULT_KEYS = Set.of(
+            "enabled",
+            "tags",
+            "classification",
+            "authRequired",
+            "exposure",
+            "security",
+            "audit",
+            "rateLimit"
+    );
+    private static final Set<String> TOOL_OVERRIDES_KEYS = Set.of("byOperationId", "byToolName");
+    private static final Set<String> SELECTION_KEYS = Set.of("include", "exclude");
+    private static final Set<String> SELECTION_GROUP_KEYS = Set.of("operationIds", "toolNames");
     private static final Set<String> EXPOSURE_KEYS = Set.of("exposed", "level");
     private static final Set<String> SECURITY_KEYS = Set.of("authenticated", "authRequired");
     private static final Set<String> AUDIT_KEYS = Set.of("enabled", "maskFields");
@@ -109,10 +140,22 @@ public class GeneratorConfigParser {
         if (mcp.isEmpty()) {
             return GeneratorOverrides.McpOverrides.empty();
         }
+        validateAllowedKeys(mcp, MCP_KEYS, "mcp");
 
         GeneratorOverrides.McpServerOverrides server = parseServerOverrides(mcp);
-        List<GeneratorOverrides.ToolOverride> tools = parseToolOverrides(mcp);
-        return new GeneratorOverrides.McpOverrides(server, tools);
+        GeneratorOverrides.ToolDefaults toolDefaults = parseToolDefaults(mcp);
+        ParsedLegacyTools legacyTools = parseLegacyToolOverrides(mcp);
+        List<GeneratorOverrides.ToolOverride> selectorTools = parseSelectorToolOverrides(mcp);
+        List<GeneratorOverrides.ToolOverride> combinedTools = mergeAndValidateToolOverrides(
+                legacyTools.tools(),
+                selectorTools
+        );
+        GeneratorOverrides.ToolSelection selection = mergeSelection(
+                parseSelection(mcp),
+                legacyTools.includeOperationIds()
+        );
+
+        return new GeneratorOverrides.McpOverrides(server, toolDefaults, selection, combinedTools);
     }
 
     private GeneratorOverrides.McpServerOverrides parseServerOverrides(Map<String, Object> mcp) {
@@ -123,17 +166,56 @@ public class GeneratorConfigParser {
         );
     }
 
-    private List<GeneratorOverrides.ToolOverride> parseToolOverrides(Map<String, Object> mcp) {
+    private GeneratorOverrides.ToolDefaults parseToolDefaults(Map<String, Object> mcp) {
+        Map<String, Object> defaults = childMap(mcp, "toolDefaults");
+        if (defaults.isEmpty()) {
+            return GeneratorOverrides.ToolDefaults.empty();
+        }
+        validateAllowedKeys(defaults, TOOL_DEFAULT_KEYS, "mcp.toolDefaults");
+
+        List<String> tags = null;
+        if (defaults.containsKey("tags") || defaults.containsKey("classification")) {
+            tags = parseToolTags(defaults, "mcp.toolDefaults");
+        }
+        ExposurePolicy exposurePolicy = parseExposurePolicy(
+                optionalChildMap(defaults, "exposure"),
+                "mcp.toolDefaults.exposure"
+        );
+        SecurityPolicy securityPolicy = parseSecurityPolicy(
+                defaults,
+                optionalChildMap(defaults, "security"),
+                "mcp.toolDefaults"
+        );
+        AuditPolicy auditPolicy = parseAuditPolicy(
+                optionalChildMap(defaults, "audit"),
+                "mcp.toolDefaults.audit"
+        );
+        RateLimitPolicy rateLimitPolicy = parseRateLimitPolicy(
+                optionalChildMap(defaults, "rateLimit"),
+                "mcp.toolDefaults.rateLimit"
+        );
+
+        return new GeneratorOverrides.ToolDefaults(
+                asBoolean(defaults.get("enabled")),
+                tags,
+                exposurePolicy,
+                securityPolicy,
+                auditPolicy,
+                rateLimitPolicy
+        );
+    }
+
+    private ParsedLegacyTools parseLegacyToolOverrides(Map<String, Object> mcp) {
         Object toolsValue = mcp.get("tools");
         if (toolsValue == null) {
-            return List.of();
+            return new ParsedLegacyTools(List.of(), List.of());
         }
         if (!(toolsValue instanceof List<?> toolsRaw)) {
             throw new GeneratorValidationException("mcp.tools must be a list");
         }
 
         List<GeneratorOverrides.ToolOverride> tools = new ArrayList<>();
-        Set<String> operationIds = new HashSet<>();
+        Set<String> operationIds = new LinkedHashSet<>();
 
         for (Object rawTool : toolsRaw) {
             if (!(rawTool instanceof Map<?, ?> rawMap)) {
@@ -149,44 +231,191 @@ public class GeneratorConfigParser {
                 throw new GeneratorValidationException("Duplicate tool override for operationId: " + operationId);
             }
             String context = "mcp.tools[" + operationId + "]";
-            validateAllowedKeys(tool, TOOL_OVERRIDE_KEYS, context);
-
-            List<String> tags = null;
-            if (tool.containsKey("tags") || tool.containsKey("classification")) {
-                tags = parseToolTags(tool, context);
-            }
-            ExposurePolicy exposurePolicy = parseExposurePolicy(
-                    optionalChildMap(tool, "exposure"),
-                    context + ".exposure"
-            );
-            SecurityPolicy securityPolicy = parseSecurityPolicy(
-                    tool,
-                    optionalChildMap(tool, "security"),
-                    context
-            );
-            AuditPolicy auditPolicy = parseAuditPolicy(
-                    optionalChildMap(tool, "audit"),
-                    context + ".audit"
-            );
-            RateLimitPolicy rateLimitPolicy = parseRateLimitPolicy(
-                    optionalChildMap(tool, "rateLimit"),
-                    context + ".rateLimit"
-            );
-
-            tools.add(new GeneratorOverrides.ToolOverride(
-                    operationId,
-                    asBoolean(tool.get("enabled")),
-                    asString(tool.get("exposedName")),
-                    asString(tool.get("description")),
-                    tags,
-                    exposurePolicy,
-                    securityPolicy,
-                    auditPolicy,
-                    rateLimitPolicy
-            ));
+            validateAllowedKeys(tool, LEGACY_TOOL_OVERRIDE_KEYS, context);
+            tools.add(parseToolOverride(tool, operationId, null, context));
         }
 
-        return tools;
+        return new ParsedLegacyTools(tools, List.copyOf(operationIds));
+    }
+
+    private List<GeneratorOverrides.ToolOverride> parseSelectorToolOverrides(Map<String, Object> mcp) {
+        Map<String, Object> toolOverrides = childMap(mcp, "toolOverrides");
+        if (toolOverrides.isEmpty()) {
+            return List.of();
+        }
+        validateAllowedKeys(toolOverrides, TOOL_OVERRIDES_KEYS, "mcp.toolOverrides");
+
+        List<GeneratorOverrides.ToolOverride> parsed = new ArrayList<>();
+        parsed.addAll(parseSelectorMap(
+                optionalChildMap(toolOverrides, "byOperationId"),
+                "mcp.toolOverrides.byOperationId",
+                true
+        ));
+        parsed.addAll(parseSelectorMap(
+                optionalChildMap(toolOverrides, "byToolName"),
+                "mcp.toolOverrides.byToolName",
+                false
+        ));
+        return List.copyOf(parsed);
+    }
+
+    private List<GeneratorOverrides.ToolOverride> parseSelectorMap(
+            Map<String, Object> selectorMap,
+            String context,
+            boolean operationIdSelector
+    ) {
+        if (selectorMap == null || selectorMap.isEmpty()) {
+            return List.of();
+        }
+
+        List<GeneratorOverrides.ToolOverride> parsed = new ArrayList<>();
+        Set<String> selectors = new LinkedHashSet<>();
+        for (Map.Entry<String, Object> entry : selectorMap.entrySet()) {
+            String selectorValue = asString(entry.getKey());
+            if (selectorValue == null) {
+                throw new GeneratorValidationException(context + " selector key must not be blank");
+            }
+            if (!selectors.add(selectorValue)) {
+                throw new GeneratorValidationException("Duplicate selector in " + context + ": " + selectorValue);
+            }
+            if (!(entry.getValue() instanceof Map<?, ?> rawMap)) {
+                throw new GeneratorValidationException(context + "[" + selectorValue + "] must be a map/object");
+            }
+            Map<String, Object> override = asStringObjectMap(rawMap, context + "[" + selectorValue + "]");
+            validateAllowedKeys(override, MODERN_TOOL_OVERRIDE_KEYS, context + "[" + selectorValue + "]");
+            parsed.add(parseToolOverride(
+                    override,
+                    operationIdSelector ? selectorValue : null,
+                    operationIdSelector ? null : selectorValue,
+                    context + "[" + selectorValue + "]"
+            ));
+        }
+        return List.copyOf(parsed);
+    }
+
+    private GeneratorOverrides.ToolSelection parseSelection(Map<String, Object> mcp) {
+        Map<String, Object> selection = childMap(mcp, "selection");
+        if (selection.isEmpty()) {
+            return GeneratorOverrides.ToolSelection.empty();
+        }
+        validateAllowedKeys(selection, SELECTION_KEYS, "mcp.selection");
+
+        Map<String, Object> include = optionalChildMap(selection, "include");
+        Map<String, Object> exclude = optionalChildMap(selection, "exclude");
+        if (include != null) {
+            validateAllowedKeys(include, SELECTION_GROUP_KEYS, "mcp.selection.include");
+        }
+        if (exclude != null) {
+            validateAllowedKeys(exclude, SELECTION_GROUP_KEYS, "mcp.selection.exclude");
+        }
+
+        GeneratorOverrides.ToolSelection parsed = new GeneratorOverrides.ToolSelection(
+                asStringListStrict(include == null ? null : include.get("operationIds"),
+                        "mcp.selection.include.operationIds"),
+                asStringListStrict(include == null ? null : include.get("toolNames"),
+                        "mcp.selection.include.toolNames"),
+                asStringListStrict(exclude == null ? null : exclude.get("operationIds"),
+                        "mcp.selection.exclude.operationIds"),
+                asStringListStrict(exclude == null ? null : exclude.get("toolNames"),
+                        "mcp.selection.exclude.toolNames")
+        );
+        validateSelectionConflicts(parsed);
+        return parsed;
+    }
+
+    private GeneratorOverrides.ToolSelection mergeSelection(
+            GeneratorOverrides.ToolSelection explicitSelection,
+            List<String> legacyIncludeOperationIds
+    ) {
+        if (legacyIncludeOperationIds == null || legacyIncludeOperationIds.isEmpty()) {
+            validateSelectionConflicts(explicitSelection);
+            return explicitSelection;
+        }
+
+        List<String> includeOperationIds = new ArrayList<>(legacyIncludeOperationIds);
+        includeOperationIds.addAll(explicitSelection.includeOperationIds());
+
+        GeneratorOverrides.ToolSelection merged = new GeneratorOverrides.ToolSelection(
+                includeOperationIds,
+                explicitSelection.includeToolNames(),
+                explicitSelection.excludeOperationIds(),
+                explicitSelection.excludeToolNames()
+        );
+        validateSelectionConflicts(merged);
+        return merged;
+    }
+
+    private List<GeneratorOverrides.ToolOverride> mergeAndValidateToolOverrides(
+            List<GeneratorOverrides.ToolOverride> primary,
+            List<GeneratorOverrides.ToolOverride> secondary
+    ) {
+        List<GeneratorOverrides.ToolOverride> merged = new ArrayList<>();
+        Set<String> operationIdSelectors = new LinkedHashSet<>();
+        Set<String> toolNameSelectors = new LinkedHashSet<>();
+
+        for (GeneratorOverrides.ToolOverride override : concat(primary, secondary)) {
+            if (override.operationId() != null && !operationIdSelectors.add(override.operationId())) {
+                throw new GeneratorValidationException("Duplicate tool override selector for operationId: "
+                        + override.operationId());
+            }
+            if (override.toolName() != null && !toolNameSelectors.add(override.toolName())) {
+                throw new GeneratorValidationException("Duplicate tool override selector for toolName: "
+                        + override.toolName());
+            }
+            merged.add(override);
+        }
+        return List.copyOf(merged);
+    }
+
+    private List<GeneratorOverrides.ToolOverride> concat(
+            List<GeneratorOverrides.ToolOverride> first,
+            List<GeneratorOverrides.ToolOverride> second
+    ) {
+        List<GeneratorOverrides.ToolOverride> merged = new ArrayList<>(first);
+        merged.addAll(second);
+        return merged;
+    }
+
+    private GeneratorOverrides.ToolOverride parseToolOverride(
+            Map<String, Object> tool,
+            String selectorOperationId,
+            String selectorToolName,
+            String context
+    ) {
+        List<String> tags = null;
+        if (tool.containsKey("tags") || tool.containsKey("classification")) {
+            tags = parseToolTags(tool, context);
+        }
+        ExposurePolicy exposurePolicy = parseExposurePolicy(
+                optionalChildMap(tool, "exposure"),
+                context + ".exposure"
+        );
+        SecurityPolicy securityPolicy = parseSecurityPolicy(
+                tool,
+                optionalChildMap(tool, "security"),
+                context
+        );
+        AuditPolicy auditPolicy = parseAuditPolicy(
+                optionalChildMap(tool, "audit"),
+                context + ".audit"
+        );
+        RateLimitPolicy rateLimitPolicy = parseRateLimitPolicy(
+                optionalChildMap(tool, "rateLimit"),
+                context + ".rateLimit"
+        );
+
+        return new GeneratorOverrides.ToolOverride(
+                selectorOperationId,
+                selectorToolName,
+                asBoolean(tool.get("enabled")),
+                asString(tool.get("exposedName")),
+                asString(tool.get("description")),
+                tags,
+                exposurePolicy,
+                securityPolicy,
+                auditPolicy,
+                rateLimitPolicy
+        );
     }
 
     private ExposurePolicy parseExposurePolicy(Map<String, Object> exposure, String context) {
@@ -314,6 +543,22 @@ public class GeneratorConfigParser {
         return candidate;
     }
 
+    private void validateSelectionConflicts(GeneratorOverrides.ToolSelection selection) {
+        Set<String> includeOperationIds = new LinkedHashSet<>(selection.includeOperationIds());
+        includeOperationIds.retainAll(selection.excludeOperationIds());
+        if (!includeOperationIds.isEmpty()) {
+            throw new GeneratorValidationException("mcp.selection include/exclude conflict for operationIds: "
+                    + String.join(", ", includeOperationIds));
+        }
+
+        Set<String> includeToolNames = new LinkedHashSet<>(selection.includeToolNames());
+        includeToolNames.retainAll(selection.excludeToolNames());
+        if (!includeToolNames.isEmpty()) {
+            throw new GeneratorValidationException("mcp.selection include/exclude conflict for toolNames: "
+                    + String.join(", ", includeToolNames));
+        }
+    }
+
     private List<String> parseToolTags(Map<String, Object> tool, String context) {
         List<String> merged = new ArrayList<>();
         merged.addAll(parseTagSource(tool.get("tags"), context + ".tags"));
@@ -408,5 +653,11 @@ public class GeneratorConfigParser {
             output.add(normalized);
         }
         return output;
+    }
+
+    private record ParsedLegacyTools(
+            List<GeneratorOverrides.ToolOverride> tools,
+            List<String> includeOperationIds
+    ) {
     }
 }

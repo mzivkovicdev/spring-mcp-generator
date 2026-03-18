@@ -163,6 +163,42 @@ class SpringServiceCanonicalModelReaderTest {
     }
 
     @Test
+    void appliesModernDslOverridesForServiceDerivedTools() throws Exception {
+        Path sourceRoot = createSourceRootWithSingleSupportedService();
+        Path config = tempDir.resolve("mcp-generator-modern-service.yaml");
+        Files.writeString(config, """
+                mcp:
+                  toolDefaults:
+                    tags: [services]
+                    authRequired: true
+                  toolOverrides:
+                    byToolName:
+                      orders_service_list:
+                        exposedName: service_list_alias
+                    byOperationId:
+                      OrdersService.list:
+                        description: Service override
+                        rateLimit:
+                          requestsPerMinute: 18
+                """);
+
+        SpringServiceCanonicalModelReader reader = new SpringServiceCanonicalModelReader(
+                new ServiceMethodScanner(),
+                "source",
+                true
+        );
+
+        GeneratorSpec spec = reader.read(sourceRoot, config, defaults());
+
+        assertEquals(1, spec.mcpServerSpec().tools().size());
+        assertEquals("service_list_alias", spec.mcpServerSpec().tools().get(0).toolName());
+        assertEquals("Service override", spec.mcpServerSpec().tools().get(0).description());
+        assertEquals(List.of("services"), spec.mcpServerSpec().tools().get(0).tags());
+        assertTrue(spec.mcpServerSpec().tools().get(0).authRequired());
+        assertEquals(18, spec.mcpServerSpec().tools().get(0).rateLimitPolicy().requestsPerMinute());
+    }
+
+    @Test
     void rejectsUnknownScanMode() {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> new SpringServiceCanonicalModelReader(new ServiceMethodScanner(), "bad-mode", true));

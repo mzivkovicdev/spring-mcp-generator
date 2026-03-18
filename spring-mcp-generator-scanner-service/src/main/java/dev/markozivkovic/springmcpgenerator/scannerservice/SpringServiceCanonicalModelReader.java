@@ -155,6 +155,9 @@ public class SpringServiceCanonicalModelReader implements CanonicalModelReader {
         Set<String> supportedOperationIds = report.supportedTools().stream()
                 .map(ToolDefinition::operationId)
                 .collect(java.util.stream.Collectors.toSet());
+        Set<String> supportedToolNames = report.supportedTools().stream()
+                .map(ToolDefinition::toolName)
+                .collect(java.util.stream.Collectors.toSet());
 
         Set<String> unsupportedOperationIds = report.methods().stream()
                 .filter(method -> method.status() == ServiceMethodScanner.MethodStatus.UNSUPPORTED)
@@ -177,7 +180,7 @@ public class SpringServiceCanonicalModelReader implements CanonicalModelReader {
                         + overrideOperationId + ". Annotate the method with @McpTool or remove that override.");
             }
         }
-        TOOL_OVERRIDE_APPLIER.validateOverrideReferences(supportedOperationIds, overrides);
+        TOOL_OVERRIDE_APPLIER.validateOverrideReferences(supportedOperationIds, supportedToolNames, overrides);
     }
 
     private String pick(String first, String fallback) {

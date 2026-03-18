@@ -144,6 +144,63 @@ class OpenApiCanonicalModelReaderTest {
     }
 
     @Test
+    void appliesModernDslOverridesWithDefaultsSelectorsAndSelection() throws Exception {
+        Path openApi = tempDir.resolve("modern-overrides-openapi.yaml");
+        Path config = tempDir.resolve("modern-overrides-config.yaml");
+
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: Orders
+                  version: 1.0.0
+                paths:
+                  /orders:
+                    post:
+                      operationId: createOrder
+                      summary: Create order
+                      responses:
+                        '201':
+                          description: Created
+                    delete:
+                      operationId: deleteOrder
+                      summary: Delete order
+                      responses:
+                        '204':
+                          description: Deleted
+                """);
+
+        Files.writeString(config, """
+                mcp:
+                  toolDefaults:
+                    tags: [global]
+                    authRequired: true
+                  toolOverrides:
+                    byToolName:
+                      create_order:
+                        exposedName: create_order_alias
+                    byOperationId:
+                      createOrder:
+                        description: Operation-specific description
+                        rateLimit:
+                          requestsPerMinute: 22
+                  selection:
+                    exclude:
+                      operationIds: [deleteOrder]
+                """);
+
+        GeneratorSpec spec = new OpenApiCanonicalModelReader().read(openApi, config, defaults());
+
+        assertEquals(1, spec.mcpServerSpec().tools().size());
+        ToolDefinition tool = spec.mcpServerSpec().tools().get(0);
+        assertEquals("createOrder", tool.operationId());
+        assertEquals("create_order_alias", tool.toolName());
+        assertEquals("Operation-specific description", tool.description());
+        assertEquals(List.of("global"), tool.tags());
+        assertTrue(tool.authRequired());
+        assertEquals(22, tool.rateLimitPolicy().requestsPerMinute());
+    }
+
+    @Test
     void mapsPathQueryHeaderAndRequestBodyFieldsIncludingNestedObjectAndArrays() throws Exception {
         Path openApi = tempDir.resolve("openapi.yaml");
         Files.writeString(openApi, """
@@ -488,7 +545,7 @@ class OpenApiCanonicalModelReaderTest {
 
         GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
                 () -> new OpenApiCanonicalModelReader().read(openApi, config, defaults()));
-        assertTrue(ex.getMessage().contains("unknown operationId"));
+        assertTrue(ex.getMessage().contains("unknown operationId"), ex.getMessage());
     }
 
     @Test

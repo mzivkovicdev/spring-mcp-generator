@@ -179,4 +179,101 @@ class GeneratorConfigParserTest {
                 () -> new GeneratorConfigParser().parse(config));
         assertTrue(ex.getMessage().contains("Unsupported key"));
     }
+
+    @Test
+    void parsesModernDslWithDefaultsSelectionAndSelectors() throws Exception {
+        Path config = tempDir.resolve("mcp-generator-modern.yaml");
+        Files.writeString(config, """
+                mcp:
+                  toolDefaults:
+                    enabled: true
+                    tags: [global]
+                    authRequired: true
+                    exposure:
+                      level: internal
+                  toolOverrides:
+                    byOperationId:
+                      createOrder:
+                        enabled: false
+                        audit:
+                          enabled: true
+                          maskFields: [customerId]
+                    byToolName:
+                      list_orders:
+                        exposedName: list_orders_public
+                        rateLimit:
+                          requestsPerMinute: 25
+                  selection:
+                    include:
+                      operationIds: [createOrder, listOrders]
+                    exclude:
+                      toolNames: [delete_order]
+                """);
+
+        GeneratorOverrides overrides = new GeneratorConfigParser().parse(config);
+
+        assertEquals(List.of("global"), overrides.mcp().toolDefaults().tags());
+        assertTrue(overrides.mcp().toolDefaults().securityPolicy().authRequired());
+        assertEquals("internal", overrides.mcp().toolDefaults().exposurePolicy().level());
+        assertEquals(List.of("createOrder", "listOrders"), overrides.mcp().selection().includeOperationIds());
+        assertEquals(List.of("delete_order"), overrides.mcp().selection().excludeToolNames());
+        assertEquals(1, overrides.toolOverridesByOperationId().size());
+        assertEquals(1, overrides.toolOverridesByToolName().size());
+        assertEquals(false, overrides.toolOverridesByOperationId().get("createOrder").enabled());
+        assertEquals("list_orders_public", overrides.toolOverridesByToolName().get("list_orders").exposedName());
+    }
+
+    @Test
+    void preservesLegacyAllowlistSemanticsThroughSelectionMapping() throws Exception {
+        Path config = tempDir.resolve("mcp-generator-legacy-allowlist.yaml");
+        Files.writeString(config, """
+                mcp:
+                  tools:
+                    - operationId: createOrder
+                      enabled: true
+                    - operationId: getOrder
+                      enabled: false
+                """);
+
+        GeneratorOverrides overrides = new GeneratorConfigParser().parse(config);
+
+        assertEquals(List.of("createOrder", "getOrder"), overrides.mcp().selection().includeOperationIds());
+        assertEquals(2, overrides.toolOverridesByOperationId().size());
+    }
+
+    @Test
+    void failsForDuplicateSelectorAcrossLegacyAndModernBlocks() throws Exception {
+        Path config = tempDir.resolve("mcp-generator-duplicate-selector.yaml");
+        Files.writeString(config, """
+                mcp:
+                  tools:
+                    - operationId: createOrder
+                      enabled: true
+                  toolOverrides:
+                    byOperationId:
+                      createOrder:
+                        enabled: false
+                """);
+
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+                () -> new GeneratorConfigParser().parse(config));
+        assertTrue(ex.getMessage().contains("Duplicate tool override selector"));
+    }
+
+    @Test
+    void failsForSelectionIncludeExcludeConflicts() throws Exception {
+        Path config = tempDir.resolve("mcp-generator-selection-conflict.yaml");
+        Files.writeString(config, """
+                mcp:
+                  selection:
+                    include:
+                      operationIds: [createOrder]
+                    exclude:
+                      operationIds: [createOrder]
+                """);
+
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+                () -> new GeneratorConfigParser().parse(config));
+        assertTrue(ex.getMessage().contains("include/exclude conflict"));
+    }
 }

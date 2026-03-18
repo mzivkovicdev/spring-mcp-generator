@@ -199,6 +199,121 @@ class ToolOverrideApplierTest {
         assertTrue(ex.getMessage().contains("unknown operationId"));
     }
 
+    @Test
+    void appliesDefaultsThenToolNameThenOperationIdOverrides() {
+        ToolDefinition base = baseTool("createOrder", "create_order");
+        GeneratorOverrides overrides = new GeneratorOverrides(
+                GeneratorOverrides.GeneratorProjectOverrides.empty(),
+                new GeneratorOverrides.McpOverrides(
+                        GeneratorOverrides.McpServerOverrides.empty(),
+                        new GeneratorOverrides.ToolDefaults(
+                                true,
+                                List.of("global"),
+                                new ExposurePolicy(false, "internal"),
+                                new SecurityPolicy(true),
+                                null,
+                                null
+                        ),
+                        GeneratorOverrides.ToolSelection.empty(),
+                        List.of(
+                                new GeneratorOverrides.ToolOverride(
+                                        null,
+                                        "create_order",
+                                        null,
+                                        "create_order_from_name",
+                                        null,
+                                        List.of("tool-name"),
+                                        null,
+                                        null,
+                                        null,
+                                        new RateLimitPolicy(20)
+                                ),
+                                new GeneratorOverrides.ToolOverride(
+                                        "createOrder",
+                                        null,
+                                        null,
+                                        "create_order_from_operation",
+                                        "operation override description",
+                                        List.of("operation"),
+                                        null,
+                                        null,
+                                        null,
+                                        new RateLimitPolicy(30)
+                                )
+                        )
+                )
+        );
+
+        List<ToolDefinition> result = new ToolOverrideApplier().apply(List.of(base), overrides);
+
+        assertEquals(1, result.size());
+        ToolDefinition resolved = result.get(0);
+        assertEquals("create_order_from_operation", resolved.toolName());
+        assertEquals("operation override description", resolved.description());
+        assertEquals(List.of("operation"), resolved.tags());
+        assertEquals("internal", resolved.exposurePolicy().level());
+        assertTrue(resolved.authRequired());
+        assertEquals(30, resolved.rateLimitPolicy().requestsPerMinute());
+    }
+
+    @Test
+    void appliesSelectionIncludeExcludeDeterministically() {
+        ToolDefinition create = baseTool("createOrder", "create_order");
+        ToolDefinition list = baseTool("listOrders", "list_orders");
+        ToolDefinition delete = baseTool("deleteOrder", "delete_order");
+        GeneratorOverrides overrides = new GeneratorOverrides(
+                GeneratorOverrides.GeneratorProjectOverrides.empty(),
+                new GeneratorOverrides.McpOverrides(
+                        GeneratorOverrides.McpServerOverrides.empty(),
+                        GeneratorOverrides.ToolDefaults.empty(),
+                        new GeneratorOverrides.ToolSelection(
+                                List.of("createOrder"),
+                                List.of("list_orders"),
+                                List.of(),
+                                List.of("create_order")
+                        ),
+                        List.of()
+                )
+        );
+
+        List<ToolDefinition> result = new ToolOverrideApplier().apply(List.of(create, list, delete), overrides);
+
+        assertEquals(1, result.size());
+        assertEquals("listOrders", result.get(0).operationId());
+    }
+
+    @Test
+    void validatesUnknownToolNameSelectors() {
+        GeneratorOverrides overrides = new GeneratorOverrides(
+                GeneratorOverrides.GeneratorProjectOverrides.empty(),
+                new GeneratorOverrides.McpOverrides(
+                        GeneratorOverrides.McpServerOverrides.empty(),
+                        GeneratorOverrides.ToolDefaults.empty(),
+                        GeneratorOverrides.ToolSelection.empty(),
+                        List.of(new GeneratorOverrides.ToolOverride(
+                                null,
+                                "missing_tool",
+                                true,
+                                null,
+                                null,
+                                List.of(),
+                                ExposurePolicy.defaultPolicy(),
+                                SecurityPolicy.defaultPolicy(),
+                                AuditPolicy.defaultPolicy(),
+                                RateLimitPolicy.defaultPolicy()
+                        ))
+                )
+        );
+
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+                () -> new ToolOverrideApplier().validateOverrideReferences(
+                        Set.of("createOrder"),
+                        Set.of("create_order"),
+                        overrides
+                ));
+        assertTrue(ex.getMessage().contains("unknown toolName"));
+    }
+
     private ToolDefinition baseTool(String operationId, String toolName) {
         return new ToolDefinition(
                 operationId,

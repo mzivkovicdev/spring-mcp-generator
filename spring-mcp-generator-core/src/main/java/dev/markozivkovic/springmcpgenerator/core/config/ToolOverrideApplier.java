@@ -24,66 +24,90 @@ public final class ToolOverrideApplier {
 
     private static final Pattern TOOL_NAME_PATTERN = Pattern.compile("^[a-z][a-z0-9_]*$");
 
-    public void validateOverrideReferences(Set<String> knownOperationIds, GeneratorOverrides overrides) {
+    public void validateOperationSelectors(Set<String> knownOperationIds, GeneratorOverrides overrides) {
         for (String overrideOperationId : overrides.toolOverridesByOperationId().keySet()) {
             if (!knownOperationIds.contains(overrideOperationId)) {
                 throw new GeneratorValidationException("Override references unknown operationId: " + overrideOperationId);
             }
         }
+        for (String includeOperationId : overrides.mcp().selection().includeOperationIds()) {
+            if (!knownOperationIds.contains(includeOperationId)) {
+                throw new GeneratorValidationException("Selection include references unknown operationId: "
+                        + includeOperationId);
+            }
+        }
+        for (String excludeOperationId : overrides.mcp().selection().excludeOperationIds()) {
+            if (!knownOperationIds.contains(excludeOperationId)) {
+                throw new GeneratorValidationException("Selection exclude references unknown operationId: "
+                        + excludeOperationId);
+            }
+        }
+    }
+
+    public void validateOverrideReferences(Set<String> knownOperationIds, GeneratorOverrides overrides) {
+        validateOverrideReferences(knownOperationIds, Set.of(), overrides);
+    }
+
+    public void validateOverrideReferences(
+            Set<String> knownOperationIds,
+            Set<String> knownToolNames,
+            GeneratorOverrides overrides
+    ) {
+        validateOperationSelectors(knownOperationIds, overrides);
+        for (String overrideToolName : overrides.toolOverridesByToolName().keySet()) {
+            if (!knownToolNames.contains(overrideToolName)) {
+                throw new GeneratorValidationException("Override references unknown toolName: " + overrideToolName);
+            }
+        }
+        for (String includeToolName : overrides.mcp().selection().includeToolNames()) {
+            if (!knownToolNames.contains(includeToolName)) {
+                throw new GeneratorValidationException("Selection include references unknown toolName: "
+                        + includeToolName);
+            }
+        }
+        for (String excludeToolName : overrides.mcp().selection().excludeToolNames()) {
+            if (!knownToolNames.contains(excludeToolName)) {
+                throw new GeneratorValidationException("Selection exclude references unknown toolName: "
+                        + excludeToolName);
+            }
+        }
     }
 
     public List<ToolDefinition> apply(List<ToolDefinition> baseTools, GeneratorOverrides overrides) {
+        Set<String> knownOperationIds = baseTools.stream()
+                .map(ToolDefinition::operationId)
+                .collect(java.util.stream.Collectors.toSet());
+        Set<String> knownToolNames = baseTools.stream()
+                .map(ToolDefinition::toolName)
+                .collect(java.util.stream.Collectors.toSet());
+        validateOverrideReferences(knownOperationIds, knownToolNames, overrides);
+
         Map<String, GeneratorOverrides.ToolOverride> overridesByOperationId = overrides.toolOverridesByOperationId();
+        Map<String, GeneratorOverrides.ToolOverride> overridesByToolName = overrides.toolOverridesByToolName();
+        GeneratorOverrides.ToolDefaults toolDefaults = overrides.mcp().toolDefaults();
+        GeneratorOverrides.ToolSelection selection = overrides.mcp().selection();
         List<ToolDefinition> resolved = new ArrayList<>();
 
         for (ToolDefinition baseTool : baseTools) {
-            GeneratorOverrides.ToolOverride override = overridesByOperationId.get(baseTool.operationId());
-            if (overrides.hasToolOverrides() && override == null) {
-                continue;
-            }
-            boolean enabled = override == null || override.enabled() == null
-                    ? baseTool.enabled()
-                    : override.enabled();
-            if (!enabled) {
+            if (!isSelected(baseTool, selection)) {
                 continue;
             }
 
-            String toolName = resolveToolName(baseTool.operationId(), baseTool.toolName(),
-                    override == null ? null : override.exposedName());
-            String description = override == null || override.description() == null
-                    ? baseTool.description()
-                    : override.description();
-            List<String> tags = override == null || override.tags() == null
-                    ? baseTool.tags()
-                    : override.tags();
-            ExposurePolicy exposurePolicy = override == null || override.exposurePolicy() == null
-                    ? baseTool.exposurePolicy()
-                    : override.exposurePolicy();
-            SecurityPolicy securityPolicy = override == null || override.securityPolicy() == null
-                    ? baseTool.securityPolicy()
-                    : override.securityPolicy();
-            AuditPolicy auditPolicy = override == null || override.auditPolicy() == null
-                    ? baseTool.auditPolicy()
-                    : override.auditPolicy();
-            RateLimitPolicy rateLimitPolicy = override == null || override.rateLimitPolicy() == null
-                    ? baseTool.rateLimitPolicy()
-                    : override.rateLimitPolicy();
-
-            ToolDefinition resolvedTool = new ToolDefinition(
+            ToolDefinition resolvedTool = applySingleOverride(baseTool, toolDefaults);
+            resolvedTool = applySingleOverride(
+                    resolvedTool,
                     baseTool.operationId(),
-                    toolName,
-                    description,
-                    baseTool.httpMethod(),
-                    baseTool.path(),
-                    enabled,
-                    tags,
-                    baseTool.inputSchema(),
-                    baseTool.outputSchema(),
-                    exposurePolicy,
-                    securityPolicy,
-                    auditPolicy,
-                    rateLimitPolicy
+                    overridesByToolName.get(baseTool.toolName())
             );
+            resolvedTool = applySingleOverride(
+                    resolvedTool,
+                    baseTool.operationId(),
+                    overridesByOperationId.get(baseTool.operationId())
+            );
+
+            if (!resolvedTool.enabled()) {
+                continue;
+            }
             validateMaskFieldReferences(resolvedTool);
             resolved.add(resolvedTool);
         }
@@ -95,6 +119,88 @@ public final class ToolOverrideApplier {
         resolved.sort(Comparator.comparing(ToolDefinition::toolName));
         validateDuplicateToolNames(resolved);
         return List.copyOf(resolved);
+    }
+
+    private ToolDefinition applySingleOverride(
+            ToolDefinition baseTool,
+            GeneratorOverrides.ToolDefaults defaults
+    ) {
+        if (defaults == null) {
+            return baseTool;
+        }
+
+        return new ToolDefinition(
+                baseTool.operationId(),
+                baseTool.toolName(),
+                baseTool.description(),
+                baseTool.httpMethod(),
+                baseTool.path(),
+                defaults.enabled() == null ? baseTool.enabled() : defaults.enabled(),
+                defaults.tags() == null ? baseTool.tags() : defaults.tags(),
+                baseTool.inputSchema(),
+                baseTool.outputSchema(),
+                defaults.exposurePolicy() == null ? baseTool.exposurePolicy() : defaults.exposurePolicy(),
+                defaults.securityPolicy() == null ? baseTool.securityPolicy() : defaults.securityPolicy(),
+                defaults.auditPolicy() == null ? baseTool.auditPolicy() : defaults.auditPolicy(),
+                defaults.rateLimitPolicy() == null ? baseTool.rateLimitPolicy() : defaults.rateLimitPolicy()
+        );
+    }
+
+    private ToolDefinition applySingleOverride(
+            ToolDefinition baseTool,
+            String operationId,
+            GeneratorOverrides.ToolOverride override
+    ) {
+        if (override == null) {
+            return baseTool;
+        }
+
+        String toolName = resolveToolName(operationId, baseTool.toolName(), override.exposedName());
+        String description = override.description() == null ? baseTool.description() : override.description();
+        boolean enabled = override.enabled() == null ? baseTool.enabled() : override.enabled();
+        List<String> tags = override.tags() == null ? baseTool.tags() : override.tags();
+        ExposurePolicy exposurePolicy = override.exposurePolicy() == null
+                ? baseTool.exposurePolicy()
+                : override.exposurePolicy();
+        SecurityPolicy securityPolicy = override.securityPolicy() == null
+                ? baseTool.securityPolicy()
+                : override.securityPolicy();
+        AuditPolicy auditPolicy = override.auditPolicy() == null
+                ? baseTool.auditPolicy()
+                : override.auditPolicy();
+        RateLimitPolicy rateLimitPolicy = override.rateLimitPolicy() == null
+                ? baseTool.rateLimitPolicy()
+                : override.rateLimitPolicy();
+
+        return new ToolDefinition(
+                baseTool.operationId(),
+                toolName,
+                description,
+                baseTool.httpMethod(),
+                baseTool.path(),
+                enabled,
+                tags,
+                baseTool.inputSchema(),
+                baseTool.outputSchema(),
+                exposurePolicy,
+                securityPolicy,
+                auditPolicy,
+                rateLimitPolicy
+        );
+    }
+
+    private boolean isSelected(ToolDefinition tool, GeneratorOverrides.ToolSelection selection) {
+        boolean hasIncludes = !selection.includeOperationIds().isEmpty() || !selection.includeToolNames().isEmpty();
+        if (hasIncludes) {
+            boolean matchesInclude = selection.includeOperationIds().contains(tool.operationId())
+                    || selection.includeToolNames().contains(tool.toolName());
+            if (!matchesInclude) {
+                return false;
+            }
+        }
+        boolean matchesExclude = selection.excludeOperationIds().contains(tool.operationId())
+                || selection.excludeToolNames().contains(tool.toolName());
+        return !matchesExclude;
     }
 
     private void validateDuplicateToolNames(List<ToolDefinition> tools) {
