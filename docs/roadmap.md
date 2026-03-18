@@ -1,40 +1,32 @@
 # Roadmap
 
-## Milestone 1 (current)
+## Completed in current codebase
 
-- OpenAPI-first input flow
-- canonical model abstraction
-- inspectable Spring Boot generation with handler-to-upstream-client delegation
-- Spring MVC controller scanning mapped to canonical model
-- service-layer scanning foundation mapped to canonical model
-- Maven plugin controller analysis goal for Spring MVC scanning inspectability
-- Maven plugin service analysis goal for service-layer scanning inspectability
-- Maven plugin controller-driven generation goal (`generate-from-controllers`)
-- shared governance/security metadata foundation across OpenAPI, controller, and service-scan inputs
-- minimal governance/security runtime hooks in generated projects (disabled/exposure guard, auth/audit/rate-limit extension points)
-- Maven plugin goals:
-  - `generate`
-  - `validate`
-  - `dry-run`
-  - `analyze-controllers`
-  - `analyze-services`
-  - `generate-from-controllers`
+- OpenAPI-first canonical mapping and generation flow
+- Spring MVC controller scanning + analysis + generation (`analyze-controllers`, `generate-from-controllers`)
+- Spring service scanning + analysis + generation (`analyze-services`, `generate-from-services`)
+- shared canonical model across OpenAPI/controller/service inputs
+- deterministic override/config DSL with legacy and modern selector forms
+- governance/security metadata propagation and basic runtime enforcement hooks
+- deterministic analysis export model (JSON)
+- incremental regeneration reporting
+- merge-safe generation with ownership/conflict reporting
+- practical multi-module Maven support (`inputModule`, `outputModule`)
+- generated-project smoke fixtures and integration-style verification
 
-## Next milestones
+## Current priorities
 
-1. Safer regeneration and diffing
-   - `diff` goal
-   - merge-safe file markers
+1. Improve schema/type coverage while keeping deterministic behavior and explicit unsupported reporting.
+2. Improve generated project ergonomics (readability, extensibility, customization points).
+3. Continue hardening regeneration and module UX for real-world repositories.
+4. Expand test depth for edge-case scanner and override interactions.
 
-2. Additional input sources
-   - generation workflow from scanned service methods
+## Future work (not implemented yet)
 
-3. Governance/security evolution
-   - framework-integrated auth enforcement
-   - persistent audit sinks
-   - distributed rate-limit enforcement
-
-4. Better generated code ergonomics
-   - richer DTO generation
-   - stronger schema support
-   - package-by-feature refinements
+1. Dedicated `diff` goal for previewing output changes without generation.
+2. Richer governance integrations:
+   - framework-level auth integration
+   - persistent/distributed audit sinks
+   - distributed rate-limiting
+3. Broader schema/runtime support beyond current practical v1 constraints.
+4. Non-Maven build-system support (only if explicitly prioritized).

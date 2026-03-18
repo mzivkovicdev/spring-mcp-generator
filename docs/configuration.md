@@ -1,26 +1,97 @@
 # Configuration
 
-## Maven plugin parameters
+## Maven plugin goals
 
-- `springMcp.inputSpec` (required for `generate`, `validate`, `dry-run`): path to OpenAPI 3.x file
+Implemented goals:
+- `generate`
+- `validate`
+- `dry-run`
+- `analyze-controllers`
+- `generate-from-controllers`
+- `analyze-services`
+- `generate-from-services`
+
+## Shared Maven parameters
+
+General execution:
+- `springMcp.inputModule` (optional): reactor module containing input files/scan roots
+- `springMcp.outputModule` (optional): reactor module used as output context
 - `springMcp.generatorConfig` (optional): path to `mcp-generator.yaml`
-- `springMcp.outputDirectory` (optional): output directory for generated project
-- `springMcp.controllerScanMode` (`auto` | `compiled` | `source`, default `auto`) for `analyze-controllers` and `generate-from-controllers`
-- `springMcp.controllerScanPath` (optional directory override) for `analyze-controllers` and `generate-from-controllers`
-- `springMcp.serviceScanMode` (`auto` | `compiled` | `source`, default `auto`) for `analyze-services`
-- `springMcp.serviceScanPath` (optional directory override) for `analyze-services`
-- `springMcp.failOnUnsupported` (`true`/`false`, default `true`) for `analyze-controllers`, `analyze-services`, and `generate-from-controllers`
+- `springMcp.outputDirectory` (optional): output directory override
 
-Default generation values if not provided in config:
+OpenAPI flow:
+- `springMcp.inputSpec` (required for `generate`, `validate`, `dry-run`)
 
-- `springMcp.groupId` default: `dev.markozivkovic`
-- `springMcp.artifactId` default: `generated-mcp-server`
-- `springMcp.version` default: `0.1.0-SNAPSHOT`
-- `springMcp.basePackage` default: `dev.markozivkovic.generated`
-- `springMcp.projectName` default: `Generated MCP Server`
-- `springMcp.description` default: `Generated Spring Boot MCP server`
+Generated project defaults (used unless overridden by config):
+- `springMcp.groupId` (default `dev.markozivkovic`)
+- `springMcp.artifactId` (default `generated-mcp-server`)
+- `springMcp.version` (default `0.1.0-SNAPSHOT`)
+- `springMcp.basePackage` (default `dev.markozivkovic.generated`)
+- `springMcp.projectName` (default `Generated MCP Server`)
+- `springMcp.description` (default `Generated Spring Boot MCP server`)
 
-## Optional `mcp-generator.yaml`
+Regeneration behavior:
+- `springMcp.overwriteChangedFiles` (default `true`)
+- `springMcp.mergeSafe` (default `false`)
+- `springMcp.logUnchangedFiles` (default `false`)
+
+## Configuration precedence
+
+Project metadata precedence (`groupId`, `artifactId`, `version`, `basePackage`, `projectName`, `description`):
+1. Maven plugin defaults
+2. Maven `-DspringMcp.*` values
+3. `generator.*` values in `mcp-generator.yaml` (highest precedence)
+
+MCP server metadata precedence:
+1. server name/version derived from resolved project metadata
+2. `mcp.server.name` and `mcp.server.version` in `mcp-generator.yaml` override derived values
+
+## Spring-native scan parameters
+
+Controller goals (`analyze-controllers`, `generate-from-controllers`):
+- `springMcp.controllerScanPath` (optional)
+- `springMcp.controllerScanMode` (`auto` | `compiled` | `source`, default `auto`)
+- `springMcp.failOnUnsupported` (default `true`)
+
+Controller analysis export:
+- `springMcp.writeControllerAnalysis` (default `true`)
+- `springMcp.controllerAnalysisOutputFile` (default `${project.build.directory}/controller-analysis.json`)
+- `springMcp.controllerAnalysisExportFormat` (supported: `json`)
+
+Service goals (`analyze-services`, `generate-from-services`):
+- `springMcp.serviceScanPath` (optional)
+- `springMcp.serviceScanMode` (`auto` | `compiled` | `source`, default `auto`)
+- `springMcp.failOnUnsupported` (default `true`)
+
+Service analysis export:
+- `springMcp.writeServiceAnalysis` (default `true`)
+- `springMcp.serviceAnalysisOutputFile` (default `${project.build.directory}/service-analysis.json`)
+- `springMcp.serviceAnalysisExportFormat` (supported: `json`)
+
+## Module-aware path behavior
+
+- Relative paths resolve within the selected input/output module context.
+- If `outputModule` is set, relative `outputDirectory` resolves under that module.
+- If `outputModule` is set, an `outputDirectory` outside that module fails validation.
+- Default output directory:
+  - `target/generated-mcp-server` in execution module
+  - or `<outputModule>/target/generated-mcp-server` when `outputModule` is set
+- For scan goals run from a reactor root with multiple modules, you must set `springMcp.inputModule` or provide an explicit scan path to avoid ambiguous module resolution.
+
+## Scan mode resolution (`auto` / `compiled` / `source`)
+
+With an explicit scan path:
+- `auto`: path must be a directory; resolver detects `.class` first, then `.java`
+- `compiled` or `source`: selected mode is used directly for that path
+
+Without an explicit scan path:
+- `compiled`: uses `<inputModule>/target/classes`
+- `source`: uses `<inputModule>/src/main/java`
+- `auto`: prefers compiled classes when `.class` files are found, otherwise falls back to source when `.java` files are found
+
+## `mcp-generator.yaml`
+
+### Project metadata
 
 ```yaml
 generator:
@@ -30,325 +101,152 @@ generator:
   basePackage: dev.markozivkovic.generated.orders
   projectName: Order MCP Server
   description: Generated MCP server for order operations
+```
 
+### Modern override DSL (recommended)
+
+```yaml
 mcp:
   server:
     name: order-mcp-server
-    version: 0.1.0
+    version: 1.0.0
+
+  toolDefaults:
+    authRequired: true
+    tags: [default, mcp]
+    audit:
+      enabled: true
+    rateLimit:
+      requestsPerMinute: 60
+
+  toolOverrides:
+    byToolName:
+      create_order:
+        exposedName: create_order_public
+        description: Public create order tool
+    byOperationId:
+      OrdersService.create:
+        enabled: true
+        exposure:
+          exposed: true
+          level: public
+        audit:
+          enabled: true
+          maskFields: [customer.email]
+
+  selection:
+    include:
+      operationIds: [OrdersService.create, OrdersService.get]
+    exclude:
+      toolNames: [orders_service_internal]
+```
+
+### Legacy list format (still supported)
+
+```yaml
+mcp:
   tools:
     - operationId: createOrder
-      enabled: true
       exposedName: create_order
-      description: Create a new order
-      tags: [orders, write]
-      exposure:
-        exposed: true
-        level: public
-      security:
-        authenticated: true
+      authRequired: true
       audit:
         enabled: true
         maskFields: [creditCardNumber]
-      rateLimit:
-        requestsPerMinute: 30
 ```
 
-## Tool enablement rules (v1)
+Legacy `mcp.tools` entries also act as an implicit include list for `operationId` values.
 
-- No tool overrides present: all valid operations from the selected input source are generated
-- Tool overrides present: only listed operations are considered
-- For listed operations, `enabled` defaults to `true` when omitted
-- `enabled: false` explicitly disables a listed operation
-- Unknown override `operationId`: validation error
-- Duplicate resulting tool names: validation error
+## Override/selection semantics
 
-For controller-derived generation, `operationId` uses scanner identity format:
-- `<ControllerSimpleClassName>.<methodName>`
-- example: `OrdersController.createOrder`
+Deterministic application order per tool:
+1. discovered base tool
+2. `toolDefaults`
+3. `toolOverrides.byToolName`
+4. `toolOverrides.byOperationId`
 
-## Tool naming rules (v1)
+Additional rules:
+- selection is applied with include/exclude matching on operationId and toolName
+- include list is optional; when absent, all discovered tools are candidates
+- exclude filters apply after include matching
+- legacy `mcp.tools` operationIds are merged into include-operationIds
+- disabled tools (`enabled: false`) are removed from generation
+- unknown operationId/toolName selectors fail validation
+- duplicate override selectors fail validation
+- duplicate resulting tool names fail validation
+- if no eligible tools remain, generation fails
 
-- `exposedName` override has priority when provided
-- `exposedName` must match: `^[a-z][a-z0-9_]*$`
-- Without `exposedName`, tool name is derived from `operationId` using deterministic snake_case normalization
-  - example: `createOrder` -> `create_order`
-- Duplicate resulting tool names fail validation
+## Governance/security metadata
 
-## Governance/Security metadata (v1 basic runtime hooks)
-
-Supported canonical metadata:
-- `enabled` (tool inclusion decision during generation)
-- `exposure.exposed` and `exposure.level`
-- `security.authenticated`
-- `audit.enabled` and `audit.maskFields`
+Supported metadata per tool:
+- `enabled`
+- `exposure.exposed`, `exposure.level`
+- `authRequired` (top-level) or `security.authRequired` / `security.authenticated`
+- `audit.enabled`, `audit.maskFields`
 - `rateLimit.requestsPerMinute`
-- `tags` (classification metadata)
+- `tags` (and `classification` alias)
 
-Current behavior:
-- metadata is generated and exposed in inspectable output structures
-- generated handlers call governance hooks before/after upstream invocation
-- disabled or non-exposed tools are blocked at runtime in governance checks
-- auth-required tools use a default authorizer hook (`auth.subject` input placeholder)
-- audit-enabled tools use a default audit hook with input masking for configured `maskFields`
-- rate-limit metadata is checked by a simple in-memory per-tool/per-subject limiter
-- governance remains intentionally lightweight and extensible (`generated.mcp.governance.enforcement-mode: basic-hooks`)
+Runtime effect in generated projects:
+- disabled/non-exposed tools are blocked
+- auth-required tools call `ToolAuthorizer`
+- audit-enabled tools call `ToolAuditHook` with masking support
+- rate-limited tools call `ToolRateLimiter`
 
-## Input mapping support (v1)
+When multiple auth aliases are present (`authRequired`, `security.authRequired`, `security.authenticated`), conflicting values fail validation.
 
-Supported operation methods:
-- `GET`, `POST`, `PUT`, `PATCH`, `DELETE`
+## Validation behavior
 
-Supported input parameter locations:
-- path parameters -> `path.<name>`
-- query parameters -> `query.<name>`
-- header parameters -> `header.<normalized_name>`
+Validation fails clearly for cases such as:
+- missing/invalid OpenAPI input
+- unsupported schema shapes (`oneOf`, `anyOf`, `allOf`, `not`, etc.)
+- unsupported parameter locations
+- unknown selectors in overrides/selection
+- unsupported keys in strict sections (`mcp`, `toolDefaults`, `toolOverrides`, `selection`, nested policy blocks)
+- include/exclude selection conflicts
+- invalid tool names (`exposedName` pattern mismatch)
+- non-positive rate limits
+- invalid audit settings (including unknown `maskFields` for selected/enabled tools)
+- duplicate operation identities or duplicate resulting tool names
+- ambiguous module selection in multi-module scan execution
 
-Request body support:
-- only JSON content types are supported: `application/json` and `application/*+json`
-- top-level request body must be an object
-- nested object properties are flattened with dot notation (example: `metadata.channel`)
-- arrays of primitive items are supported (example type: `array<string>`)
-- arrays of object items are supported (example type: `array<object>`)
-- array item schemas can be referenced with `$ref` (including local multi-file specs)
-- nested object `$ref` schemas inside request bodies are supported
-- canonical input fields preserve:
-  - flattened field path (`name`)
-  - required/optional flag
-  - resolved field `type`
-  - `itemType` for arrays
-  - `schemaRef` when the schema originated from a named/reference schema
+## Analysis outputs
 
-Unsupported shapes fail fast with clear errors:
-- `oneOf`, `anyOf`, `allOf`, `not`
-- non-JSON request body content types
-- object schemas without explicit properties
-- unresolved `$ref` schemas
-- unsupported parameter locations (for example, `cookie`)
+Analysis export format is JSON (`analysis-export-v1`).
 
-## Build generated project
+Controller analysis status values:
+- `SUPPORTED`
+- `UNSUPPORTED`
 
-After running the `generate` goal, build generated output with Maven:
+Service analysis status values:
+- `EXPOSED`
+- `NOT_EXPOSED`
+- `UNSUPPORTED`
 
-```bash
-mvn -DskipTests package -f /path/to/generated-project/pom.xml
-```
+Reports include discovered source classes, summary counts, mapped schemas, and governance metadata for supported/exposed tools.
 
-Run the generated Spring Boot skeleton:
+## Commands
 
-```bash
-mvn spring-boot:run -f /path/to/generated-project/pom.xml
-```
-
-## Controller analysis goal
-
-Run controller analysis with Maven:
+OpenAPI generation:
 
 ```bash
 mvn -pl spring-mcp-generator-maven-plugin -am \
-  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:analyze-controllers \
-  -DspringMcp.controllerScanMode=auto \
-  -DspringMcp.failOnUnsupported=false
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:generate \
+  -DspringMcp.inputSpec="$(pwd)/examples/minimal-order-api/openapi.yaml"
 ```
 
-Controller analysis parameters:
-- `springMcp.controllerScanMode` (`auto` | `compiled` | `source`, default `auto`)
-- `springMcp.controllerScanPath` (optional directory override)
-- `springMcp.writeControllerAnalysis` (`true`/`false`, default `true`)
-- `springMcp.controllerAnalysisOutputFile` (default `${project.build.directory}/controller-analysis.json`)
-- `springMcp.failOnUnsupported` (`true`/`false`, default `true`)
-
-`auto` mode behavior:
-- if `controllerScanPath` is provided, detect `.class` vs `.java` content
-- otherwise prefer `${project.build.outputDirectory}` when `.class` files exist
-- fallback to `${project.basedir}/src/main/java` when `.java` files exist
-
-Analysis report includes:
-- discovered controller classes/method signatures
-- derived operation identity and tool names
-- HTTP method + path
-- input field mapping summary
-- per-operation status (`SUPPORTED` / `UNSUPPORTED`)
-- unsupported detail messages
-
-## Service analysis goal
-
-Run service analysis with Maven:
-
-```bash
-mvn -pl spring-mcp-generator-maven-plugin -am \
-  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:analyze-services \
-  -DspringMcp.serviceScanMode=auto \
-  -DspringMcp.failOnUnsupported=false
-```
-
-Service analysis parameters:
-- `springMcp.serviceScanMode` (`auto` | `compiled` | `source`, default `auto`)
-- `springMcp.serviceScanPath` (optional directory override)
-- `springMcp.writeServiceAnalysis` (`true`/`false`, default `true`)
-- `springMcp.serviceAnalysisOutputFile` (default `${project.build.directory}/service-analysis.json`)
-- `springMcp.failOnUnsupported` (`true`/`false`, default `true`)
-
-`auto` mode behavior:
-- if `serviceScanPath` is provided, detect `.class` vs `.java` content
-- otherwise prefer `${project.build.outputDirectory}` when `.class` files exist
-- fallback to `${project.basedir}/src/main/java` when `.java` files exist
-
-Analysis report includes:
-- discovered service classes/method signatures
-- derived operation identity and tool names
-- canonical placeholder transport metadata (`POST /services/<toolName>`)
-- input field mapping summary
-- output schema summary
-- per-method status (`SUPPORTED` / `UNSUPPORTED`)
-- unsupported detail messages
-
-## Controller-driven generation goal
-
-Run generation from Spring MVC controllers:
+Controller-driven generation:
 
 ```bash
 mvn -pl spring-mcp-generator-maven-plugin -am \
   dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:generate-from-controllers \
   -DspringMcp.controllerScanMode=auto \
-  -DspringMcp.failOnUnsupported=true \
-  -DspringMcp.outputDirectory="$(pwd)/target/generated-from-controllers"
+  -DspringMcp.failOnUnsupported=true
 ```
 
-Controller-driven generation path:
-- scans controllers from source (`.java`) or compiled output (`.class`)
-- maps supported operations into canonical model (`ToolDefinition`, schemas, HTTP/path metadata)
-- reuses the same code generation pipeline as OpenAPI-driven generation
-- applies the same `mcp-generator.yaml` override semantics as OpenAPI flow
+Service-driven generation:
 
-Currently supported controller patterns for generation:
-- `@RestController` classes with public request-mapped methods
-- one mapping annotation per method (`@RequestMapping`, `@GetMapping`, `@PostMapping`, `@PutMapping`, `@DeleteMapping`, `@PatchMapping`)
-- input mappings from `@PathVariable`, `@RequestParam`, and `@RequestBody`
-- output schema basics derived from method return type (`ResponseEntity<T>`, `HttpEntity<T>`, plain return types)
-
-`failOnUnsupported` behavior:
-- `true`: fail fast when unsupported controller patterns are discovered
-- `false`: continue generation using supported operations only
-
-## Governance metadata validation rules
-
-Validation fails clearly for:
-- override `operationId` that does not exist in selected/supported operations
-- duplicate resulting tool names after override mapping
-- invalid `exposedName` pattern (`^[a-z][a-z0-9_]*$`)
-- `audit.maskFields` when `audit.enabled=false`
-- `audit.maskFields` that reference fields not present in the tool input schema
-- non-positive `rateLimit.requestsPerMinute`
-
-## Generated upstream runtime configuration
-
-Generated `application.yml` includes:
-
-```yaml
-generated:
-  mcp:
-    governance:
-      enforcement-mode: basic-hooks
-  upstream:
-    base-url: http://localhost:8080
-    connect-timeout-ms: 1000
-    read-timeout-ms: 3000
+```bash
+mvn -pl spring-mcp-generator-maven-plugin -am \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:generate-from-services \
+  -DspringMcp.serviceScanMode=auto \
+  -DspringMcp.failOnUnsupported=true
 ```
-
-The generated `UpstreamApiClient` reads these properties via `UpstreamApiProperties`.
-
-## Generated runtime behavior (current)
-
-- Generated tool handlers delegate to generated `UpstreamApiClient`.
-- Generated tool handlers call generated governance hooks in `governance/` before and after invocation.
-- Non-exposed or disabled tools are blocked by default governance checks.
-- Auth-required tools are validated via `ToolAuthorizer` (default implementation checks `auth.subject` input).
-- Audit-enabled tools trigger `ToolAuditHook` callbacks (default implementation logs start/success/failure and masks configured fields).
-- Tools with `rateLimit.requestsPerMinute` use `ToolRateLimiter` checks (default in-memory implementation).
-- Supported outbound mapping patterns in this iteration:
-  - `GET` with path/query parameters
-  - `POST` with JSON request body
-  - `PUT` with path/query parameters and optional JSON request body
-  - `DELETE` with path/query parameters
-  - `PATCH` with path/query parameters and optional JSON request body
-- JSON responses are mapped into `Map<String, Object>` output.
-- No-content successful responses are mapped to `{ "status": "NO_CONTENT" }`.
-
-Intentional limits for now:
-- request body runtime forwarding is currently generated for `POST`, `PUT`, and `PATCH` only
-- header/cookie runtime forwarding is not generated in this iteration
-- MCP runtime adapter wiring remains an extension point
-- no framework-level security integration (OAuth2/JWT/session) is generated yet
-- no persistent audit sink is generated yet (default audit hook is log-based)
-- rate limiting is local in-memory only (no distributed enforcement)
-
-## Spring MVC scanning + generation (programmatic)
-
-OpenAPI remains the primary plugin-driven flow.
-
-For Spring MVC scanning and canonical mapping, you can also use the scanner module programmatically:
-
-```java
-SpringControllerScanner scanner = new SpringControllerScanner();
-List<ToolDefinition> toolsFromClasses = scanner.scanCompiledClasses(Path.of("target/classes"));
-List<ToolDefinition> toolsFromSources = scanner.scanSourceDirectory(Path.of("src/main/java"));
-```
-
-Or use canonical-reader style integration:
-
-```java
-SpringMvcCanonicalModelReader reader = new SpringMvcCanonicalModelReader();
-GeneratorSpec spec = reader.read(
-    Path.of("src/main/java"),
-    null,
-    defaults
-);
-```
-
-Current scanner support focuses on:
-- `@RestController` discovery
-- `@RequestMapping`, `@GetMapping`, `@PostMapping`, `@PutMapping`, `@DeleteMapping`, `@PatchMapping`
-- `@PathVariable`, `@RequestParam`, `@RequestBody`
-
-Current scanner limitations are explicit and fail fast:
-- ambiguous mappings and duplicate route signatures
-- multipart/file upload request patterns (`@RequestPart`, `MultipartFile`)
-- unsupported generic signatures that cannot be mapped reliably yet
-- generated runtime delegation currently supports `GET`, `POST`, `PUT`, `PATCH`, and `DELETE` operations
-
-## Service-layer scanning foundation (programmatic)
-
-Service scanning is currently introduced as a programmatic foundation module.
-It includes a Maven plugin analysis goal (`analyze-services`) but is not yet wired as a generation goal.
-
-Programmatic scanner usage:
-
-```java
-ServiceMethodScanner scanner = new ServiceMethodScanner();
-List<ToolDefinition> toolsFromClasses = scanner.scanServiceClasses(List.of(MyService.class));
-List<ToolDefinition> toolsFromSources = scanner.scanSourceDirectory(Path.of("src/main/java"));
-```
-
-Canonical-reader style integration:
-
-```java
-SpringServiceCanonicalModelReader reader = new SpringServiceCanonicalModelReader();
-GeneratorSpec spec = reader.read(
-    Path.of("src/main/java"),
-    null,
-    defaults
-);
-```
-
-Current service scanner support:
-- classes annotated with `@Service`
-- public non-static methods
-- deterministic operation identity (`<ServiceSimpleClassName>.<methodName>`)
-- input parameter mapping into canonical fields (`source=argument`)
-- output schema basics from method return type
-
-Current service scanner limitations are explicit:
-- overloaded methods that collide on `<ClassSimpleName>.<methodName>` are treated as unsupported
-- async/reactive signatures are unsupported (for example `CompletionStage`, `Future`, Reactor/Rx types)
-- infrastructure-oriented parameter types are unsupported
-- no generation goal integration for service-derived output yet
