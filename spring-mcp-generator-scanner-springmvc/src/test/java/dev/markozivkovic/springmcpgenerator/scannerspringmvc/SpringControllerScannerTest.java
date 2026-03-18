@@ -202,6 +202,17 @@ class SpringControllerScannerTest {
         assertEquals("array<object>", outputFields.get("events").type());
     }
 
+    @Test
+    void failsClearlyForUnsupportedParameterizedResponseFieldType() {
+        SpringControllerScanner scanner = new SpringControllerScanner();
+
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+                () -> scanner.scanControllerClasses(List.of(UnsupportedGenericResponseFieldController.class)));
+
+        assertTrue(ex.getMessage().contains("Unsupported parameterized response field type"));
+        assertTrue(ex.getMessage().contains("payload"));
+    }
+
     private GeneratorProjectSpec defaults() {
         return new GeneratorProjectSpec(
                 "dev.markozivkovic",
@@ -338,5 +349,22 @@ class SpringControllerScannerTest {
 
     static class AuditEvent {
         String code;
+    }
+
+    @RestController
+    static class UnsupportedGenericResponseFieldController {
+
+        @GetMapping("/generic-response")
+        public GenericResponseEnvelope read() {
+            return new GenericResponseEnvelope();
+        }
+    }
+
+    static class GenericResponseEnvelope {
+        GenericWrapper<String> payload;
+    }
+
+    static class GenericWrapper<T> {
+        T value;
     }
 }

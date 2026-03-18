@@ -9,7 +9,7 @@
     <packaging>pom</packaging>
 
     <name>Spring MCP Generator</name>
-    <description>Maven-first generator for Spring Boot MCP servers from OpenAPI.</description>
+    <description>Maven-first generator and analysis tool for Spring Boot MCP servers from OpenAPI and Spring applications.</description>
     <url>https://github.com/markozivkovic/spring-mcp-generator</url>
 
     <licenses>

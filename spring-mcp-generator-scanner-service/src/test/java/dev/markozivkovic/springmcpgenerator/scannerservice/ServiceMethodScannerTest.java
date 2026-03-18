@@ -205,6 +205,17 @@ class ServiceMethodScannerTest {
         assertTrue(outputFields.containsKey("events.item.code"));
     }
 
+    @Test
+    void failsClearlyForUnsupportedParameterizedResponseFieldType() {
+        ServiceMethodScanner scanner = new ServiceMethodScanner();
+
+        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
+                () -> scanner.scanServiceClasses(List.of(UnsupportedGenericResponseFieldService.class)));
+
+        assertTrue(ex.getMessage().contains("Unsupported parameterized response field type"));
+        assertTrue(ex.getMessage().contains("payload"));
+    }
+
     private GeneratorProjectSpec defaults() {
         return new GeneratorProjectSpec(
                 "dev.markozivkovic",
@@ -328,5 +339,22 @@ class ServiceMethodScannerTest {
 
     static class AuditEvent {
         String code;
+    }
+
+    @Service
+    static class UnsupportedGenericResponseFieldService {
+
+        @McpTool
+        public GenericServiceEnvelope read(String id) {
+            return new GenericServiceEnvelope();
+        }
+    }
+
+    static class GenericServiceEnvelope {
+        GenericServiceWrapper<String> payload;
+    }
+
+    static class GenericServiceWrapper<T> {
+        T value;
     }
 }

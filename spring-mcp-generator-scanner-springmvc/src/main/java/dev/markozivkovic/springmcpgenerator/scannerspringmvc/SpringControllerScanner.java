@@ -644,13 +644,17 @@ public class SpringControllerScanner {
             Method method
     ) {
         if (type instanceof TypeVariable<?> || type instanceof WildcardType || type instanceof GenericArrayType) {
-            return;
+            throw unsupported(controllerClass, method,
+                    "Unsupported generic response type at '" + (prefix.isBlank() ? "$" : prefix)
+                            + "': " + type.getTypeName());
         }
 
         if (type instanceof ParameterizedType parameterizedType) {
             Type raw = parameterizedType.getRawType();
             if (!(raw instanceof Class<?> rawClass)) {
-                return;
+                throw unsupported(controllerClass, method,
+                        "Unsupported parameterized response type at '" + (prefix.isBlank() ? "$" : prefix)
+                                + "': " + type.getTypeName());
             }
 
             if (ResponseEntity.class.isAssignableFrom(rawClass) || HttpEntity.class.isAssignableFrom(rawClass)) {
@@ -680,11 +684,15 @@ public class SpringControllerScanner {
                 return;
             }
 
-            return;
+            throw unsupported(controllerClass, method,
+                    "Unsupported parameterized response type at '" + (prefix.isBlank() ? "$" : prefix)
+                            + "': " + type.getTypeName());
         }
 
         if (!(type instanceof Class<?> clazz)) {
-            return;
+            throw unsupported(controllerClass, method,
+                    "Unsupported response type at '" + (prefix.isBlank() ? "$" : prefix)
+                            + "': " + type.getTypeName());
         }
         if (Void.TYPE.equals(clazz) || Void.class.equals(clazz)) {
             return;
@@ -746,13 +754,16 @@ public class SpringControllerScanner {
             Type fieldType = field.getGenericType();
 
             if (fieldType instanceof TypeVariable<?> || fieldType instanceof WildcardType || fieldType instanceof GenericArrayType) {
-                continue;
+                throw unsupported(controllerClass, method,
+                        "Unsupported generic response field type at '" + fieldName + "': " + fieldType.getTypeName());
             }
 
             if (fieldType instanceof ParameterizedType parameterizedType) {
                 Type raw = parameterizedType.getRawType();
                 if (!(raw instanceof Class<?> rawClass)) {
-                    continue;
+                    throw unsupported(controllerClass, method,
+                            "Unsupported parameterized response field type at '" + fieldName + "': "
+                                    + fieldType.getTypeName());
                 }
 
                 if (List.class.isAssignableFrom(rawClass)) {
@@ -790,11 +801,14 @@ public class SpringControllerScanner {
                     );
                     continue;
                 }
-                continue;
+                throw unsupported(controllerClass, method,
+                        "Unsupported parameterized response field type at '" + fieldName + "': "
+                                + fieldType.getTypeName());
             }
 
             if (!(fieldType instanceof Class<?> fieldClass)) {
-                continue;
+                throw unsupported(controllerClass, method,
+                        "Unsupported response field type at '" + fieldName + "': " + fieldType.getTypeName());
             }
 
             String primitive = tryPrimitiveSchemaType(fieldClass);

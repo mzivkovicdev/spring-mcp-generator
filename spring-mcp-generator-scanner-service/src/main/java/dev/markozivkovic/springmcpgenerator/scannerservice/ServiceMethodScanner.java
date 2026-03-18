@@ -635,13 +635,17 @@ public class ServiceMethodScanner {
             Method method
     ) {
         if (type instanceof TypeVariable<?> || type instanceof WildcardType || type instanceof GenericArrayType) {
-            return;
+            throw unsupported(serviceClass, method,
+                    "Unsupported generic response type at '" + (prefix.isBlank() ? "$" : prefix)
+                            + "': " + type.getTypeName());
         }
 
         if (type instanceof ParameterizedType parameterizedType) {
             Type raw = parameterizedType.getRawType();
             if (!(raw instanceof Class<?> rawClass)) {
-                return;
+                throw unsupported(serviceClass, method,
+                        "Unsupported parameterized response type at '" + (prefix.isBlank() ? "$" : prefix)
+                                + "': " + type.getTypeName());
             }
 
             if (Optional.class.isAssignableFrom(rawClass)) {
@@ -671,11 +675,15 @@ public class ServiceMethodScanner {
                 return;
             }
 
-            return;
+            throw unsupported(serviceClass, method,
+                    "Unsupported parameterized response type at '" + (prefix.isBlank() ? "$" : prefix)
+                            + "': " + type.getTypeName());
         }
 
         if (!(type instanceof Class<?> clazz)) {
-            return;
+            throw unsupported(serviceClass, method,
+                    "Unsupported response type at '" + (prefix.isBlank() ? "$" : prefix)
+                            + "': " + type.getTypeName());
         }
         if (Void.TYPE.equals(clazz) || Void.class.equals(clazz)) {
             return;
@@ -736,13 +744,16 @@ public class ServiceMethodScanner {
             Type fieldType = field.getGenericType();
 
             if (fieldType instanceof TypeVariable<?> || fieldType instanceof WildcardType || fieldType instanceof GenericArrayType) {
-                continue;
+                throw unsupported(serviceClass, method,
+                        "Unsupported generic response field type at '" + fieldName + "': " + fieldType.getTypeName());
             }
 
             if (fieldType instanceof ParameterizedType parameterizedType) {
                 Type raw = parameterizedType.getRawType();
                 if (!(raw instanceof Class<?> rawClass)) {
-                    continue;
+                    throw unsupported(serviceClass, method,
+                            "Unsupported parameterized response field type at '" + fieldName + "': "
+                                    + fieldType.getTypeName());
                 }
 
                 if (Optional.class.isAssignableFrom(rawClass)) {
@@ -784,11 +795,14 @@ public class ServiceMethodScanner {
                     output.add(new SchemaField(fieldName, "object", required, "", "responseBody"));
                     continue;
                 }
-                continue;
+                throw unsupported(serviceClass, method,
+                        "Unsupported parameterized response field type at '" + fieldName + "': "
+                                + fieldType.getTypeName());
             }
 
             if (!(fieldType instanceof Class<?> fieldClass)) {
-                continue;
+                throw unsupported(serviceClass, method,
+                        "Unsupported response field type at '" + fieldName + "': " + fieldType.getTypeName());
             }
 
             String primitive = tryPrimitiveSchemaType(fieldClass);
