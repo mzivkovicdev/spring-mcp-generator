@@ -69,6 +69,8 @@ class GenerateFromServicesMojoTest {
         assertTrue(Files.exists(output.resolve("src/main/resources/application.yml")));
         assertTrue(Files.exists(output.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/client/UpstreamApiClient.java")));
+        assertTrue(Files.exists(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/governance/ToolGovernanceException.java")));
         Path handler = output.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/tools/OrdersServiceListToolHandler.java");
         assertTrue(Files.exists(handler));

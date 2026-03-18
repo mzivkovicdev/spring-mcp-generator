@@ -44,6 +44,8 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("tools/UpdateOrderToolHandler.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("tools/DeleteOrderToolHandler.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/ToolInvocationGovernance.java")));
+        assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/ToolGovernanceException.java")));
+        assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/AuditMasking.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/DefaultToolAuthorizer.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/LoggingToolAuditHook.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/InMemoryToolRateLimiter.java")));
@@ -63,6 +65,10 @@ class SpringBootMcpProjectGeneratorTest {
                 "src/main/java/dev/markozivkovic/generated/orders/config/ToolRegistration.java");
         final Path governance = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/governance/ToolInvocationGovernance.java");
+        final Path governanceException = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/governance/ToolGovernanceException.java");
+        final Path auditMasking = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/governance/AuditMasking.java");
         final Path authorizer = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/governance/DefaultToolAuthorizer.java");
         final Path auditHook = tempDir.resolve(
@@ -80,6 +86,8 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(Files.exists(deleteHandler));
         assertTrue(Files.exists(toolRegistration));
         assertTrue(Files.exists(governance));
+        assertTrue(Files.exists(governanceException));
+        assertTrue(Files.exists(auditMasking));
         assertTrue(Files.exists(authorizer));
         assertTrue(Files.exists(auditHook));
         assertTrue(Files.exists(rateLimiter));
@@ -93,6 +101,8 @@ class SpringBootMcpProjectGeneratorTest {
         final String deleteHandlerContent = Files.readString(deleteHandler);
         final String toolRegistrationContent = Files.readString(toolRegistration);
         final String governanceContent = Files.readString(governance);
+        final String governanceExceptionContent = Files.readString(governanceException);
+        final String auditMaskingContent = Files.readString(auditMasking);
         final String authorizerContent = Files.readString(authorizer);
         final String auditHookContent = Files.readString(auditHook);
         final String rateLimiterContent = Files.readString(rateLimiter);
@@ -136,10 +146,15 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(governanceContent.contains("authorizer.authorize(registration, safeInput);"));
         assertTrue(governanceContent.contains("rateLimiter.checkRateLimit(registration, safeInput);"));
         assertTrue(governanceContent.contains("auditHook.onInvocationStart(registration, safeInput);"));
-        assertTrue(governanceContent.contains("is disabled or not exposed"));
-        assertTrue(authorizerContent.contains("requires authentication"));
-        assertTrue(auditHookContent.contains("maskSensitiveInput"));
-        assertTrue(rateLimiterContent.contains("Rate limit exceeded"));
+        assertTrue(governanceContent.contains("ToolGovernanceException.disabledOrNotExposed"));
+        assertTrue(governanceContent.contains("auditFailureSafely"));
+        assertTrue(governanceExceptionContent.contains("enum Reason"));
+        assertTrue(governanceExceptionContent.contains("AUTH_REQUIRED"));
+        assertTrue(authorizerContent.contains("ToolGovernanceException.authenticationRequired"));
+        assertTrue(auditHookContent.contains("AuditMasking.maskInput"));
+        assertTrue(auditHookContent.contains("event=FAILURE"));
+        assertTrue(auditMaskingContent.contains("applyPathMask"));
+        assertTrue(rateLimiterContent.contains("ToolGovernanceException.rateLimitExceeded"));
 
         assertTrue(appConfigContent.contains("generated:"));
         assertTrue(appConfigContent.contains("upstream:"));

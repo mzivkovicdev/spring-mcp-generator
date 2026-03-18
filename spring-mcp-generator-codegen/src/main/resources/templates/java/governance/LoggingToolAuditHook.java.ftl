@@ -1,6 +1,5 @@
 package ${basePackage}.governance;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.slf4j.Logger;
@@ -19,7 +18,14 @@ public class LoggingToolAuditHook implements ToolAuditHook {
         if (!registration.auditEnabled()) {
             return;
         }
-        log.info("tool={} event=START input={}", registration.name(), maskSensitiveInput(registration, input));
+        log.info(
+                "tool={} event=START input={} tags={} exposureLevel={} authRequired={}",
+                registration.name(),
+                maskedInput(registration, input),
+                registration.tags(),
+                registration.exposureLevel(),
+                registration.authRequired()
+        );
     }
 
     @Override
@@ -27,7 +33,12 @@ public class LoggingToolAuditHook implements ToolAuditHook {
         if (!registration.auditEnabled()) {
             return;
         }
-        log.info("tool={} event=SUCCESS outputKeys={}", registration.name(), safeMap(output).keySet());
+        log.info(
+                "tool={} event=SUCCESS outputKeys={} tags={}",
+                registration.name(),
+                safeMap(output).keySet(),
+                registration.tags()
+        );
     }
 
     @Override
@@ -35,20 +46,16 @@ public class LoggingToolAuditHook implements ToolAuditHook {
         if (!registration.auditEnabled()) {
             return;
         }
-        log.warn("tool={} event=FAILURE input={} error={}",
+        log.warn("tool={} event=FAILURE input={} tags={} reason={} error={}",
                 registration.name(),
-                maskSensitiveInput(registration, input),
+                maskedInput(registration, input),
+                registration.tags(),
+                error.getClass().getSimpleName(),
                 error.getMessage());
     }
 
-    private Map<String, Object> maskSensitiveInput(ToolRegistration registration, Map<String, Object> input) {
-        Map<String, Object> masked = new LinkedHashMap<>(safeMap(input));
-        for (String maskField : registration.auditMaskFields()) {
-            if (masked.containsKey(maskField)) {
-                masked.put(maskField, "***");
-            }
-        }
-        return masked;
+    private Map<String, Object> maskedInput(ToolRegistration registration, Map<String, Object> input) {
+        return AuditMasking.maskInput(safeMap(input), registration.auditMaskFields());
     }
 
     private Map<String, Object> safeMap(Map<String, Object> value) {

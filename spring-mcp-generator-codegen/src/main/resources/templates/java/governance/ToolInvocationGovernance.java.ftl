@@ -24,14 +24,16 @@ public class ToolInvocationGovernance {
     }
 
     public void beforeInvocation(ToolRegistration registration, Map<String, Object> input) {
-        if (!registration.enabled() || !registration.exposed()) {
-            throw new IllegalStateException("Tool '" + registration.name()
-                    + "' is disabled or not exposed for runtime invocation.");
-        }
         Map<String, Object> safeInput = input == null ? Map.of() : input;
-        authorizer.authorize(registration, safeInput);
-        rateLimiter.checkRateLimit(registration, safeInput);
-        auditHook.onInvocationStart(registration, safeInput);
+        try {
+            enforceEnabledAndExposed(registration);
+            authorizer.authorize(registration, safeInput);
+            rateLimiter.checkRateLimit(registration, safeInput);
+            auditHook.onInvocationStart(registration, safeInput);
+        } catch (RuntimeException ex) {
+            auditFailureSafely(registration, safeInput, ex);
+            throw ex;
+        }
     }
 
     public void onInvocationSuccess(
@@ -48,5 +50,23 @@ public class ToolInvocationGovernance {
             RuntimeException error
     ) {
         auditHook.onInvocationFailure(registration, input == null ? Map.of() : input, error);
+    }
+
+    private void enforceEnabledAndExposed(ToolRegistration registration) {
+        if (!registration.enabled() || !registration.exposed()) {
+            throw ToolGovernanceException.disabledOrNotExposed(registration.name());
+        }
+    }
+
+    private void auditFailureSafely(
+            ToolRegistration registration,
+            Map<String, Object> safeInput,
+            RuntimeException error
+    ) {
+        try {
+            auditHook.onInvocationFailure(registration, safeInput, error);
+        } catch (RuntimeException auditError) {
+            error.addSuppressed(auditError);
+        }
     }
 }

@@ -72,6 +72,8 @@ class GenerateFromControllersMojoTest {
         assertTrue(Files.exists(output.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/client/UpstreamApiClient.java")));
         assertTrue(Files.exists(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/governance/ToolGovernanceException.java")));
+        assertTrue(Files.exists(output.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/tools/OrdersControllerCreateToolHandler.java")));
         assertTrue(Files.exists(output.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/tools/OrdersControllerListToolHandler.java")));

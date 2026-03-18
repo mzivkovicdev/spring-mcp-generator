@@ -30,8 +30,7 @@ public class InMemoryToolRateLimiter implements ToolRateLimiter {
 
             int nextCount = current.count() + 1;
             if (nextCount > requestsPerMinute) {
-                throw new IllegalStateException("Rate limit exceeded for tool '" + registration.name()
-                        + "' (limit " + requestsPerMinute + " requests/minute).");
+                throw ToolGovernanceException.rateLimitExceeded(registration.name(), requestsPerMinute);
             }
             return new WindowCounter(currentWindowMinute, nextCount);
         });

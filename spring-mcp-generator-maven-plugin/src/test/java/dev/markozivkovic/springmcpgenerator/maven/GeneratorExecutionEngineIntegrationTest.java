@@ -705,11 +705,17 @@ class GeneratorExecutionEngineIntegrationTest {
                 package %1$s.runtime;
 
                 import %1$s.client.UpstreamApiClient;
+                import %1$s.config.ToolRegistration;
                 import %1$s.config.UpstreamApiProperties;
+                import %1$s.governance.AuditMasking;
                 import %1$s.governance.DefaultToolAuthorizer;
                 import %1$s.governance.InMemoryToolRateLimiter;
                 import %1$s.governance.LoggingToolAuditHook;
+                import %1$s.governance.ToolAuditHook;
+                import %1$s.governance.ToolAuthorizer;
+                import %1$s.governance.ToolGovernanceException;
                 import %1$s.governance.ToolInvocationGovernance;
+                import %1$s.governance.ToolRateLimiter;
                 import %1$s.tools.CreateOrderCustomToolHandler;
                 import %1$s.tools.GetOrderCustomToolHandler;
                 import com.sun.net.httpserver.HttpServer;
@@ -721,7 +727,10 @@ class GeneratorExecutionEngineIntegrationTest {
                 import java.io.OutputStream;
                 import java.net.InetSocketAddress;
                 import java.nio.charset.StandardCharsets;
+                import java.util.LinkedHashMap;
+                import java.util.List;
                 import java.util.Map;
+                import java.util.concurrent.atomic.AtomicInteger;
                 import java.util.concurrent.atomic.AtomicReference;
 
                 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -780,13 +789,13 @@ class GeneratorExecutionEngineIntegrationTest {
                     void nonExposedToolHandlerIsBlockedByGovernance() {
                         CreateOrderCustomToolHandler handler = new CreateOrderCustomToolHandler(client, governance);
 
-                        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> handler.handle(Map.of(
+                        ToolGovernanceException ex = assertThrows(ToolGovernanceException.class, () -> handler.handle(Map.of(
                                 "customerId", "cust-1",
                                 "amount", 42,
                                 "auth.subject", "alice"
                         )));
 
-                        assertTrue(ex.getMessage().contains("disabled or not exposed"));
+                        assertEquals(ToolGovernanceException.Reason.DISABLED_OR_NOT_EXPOSED, ex.reason());
                         assertNull(lastRequest.get());
                     }
 
@@ -804,6 +813,144 @@ class GeneratorExecutionEngineIntegrationTest {
                         assertEquals("/orders/ord-9?includeHistory=true", request.pathAndQuery());
                         assertEquals("", request.body());
                         assertEquals("ok", result.get("status"));
+                    }
+
+                    @Test
+                    void governanceAuditsAuthFailureDuringPreInvocationChecks() {
+                        CapturingAuditHook auditHook = new CapturingAuditHook();
+                        ToolInvocationGovernance localGovernance = new ToolInvocationGovernance(
+                                new DefaultToolAuthorizer(),
+                                noOpRateLimiter(),
+                                auditHook
+                        );
+                        ToolRegistration registration = new ToolRegistration(
+                                "secured_tool",
+                                "Secured tool",
+                                "POST",
+                                "/secured",
+                                true,
+                                true,
+                                "internal",
+                                List.of("security", "internal"),
+                                true,
+                                true,
+                                List.of("credentials.password"),
+                                null
+                        );
+
+                        ToolGovernanceException ex = assertThrows(ToolGovernanceException.class,
+                                () -> localGovernance.beforeInvocation(registration, Map.of(
+                                        "credentials.password", "secret"
+                                )));
+
+                        assertEquals(ToolGovernanceException.Reason.AUTH_REQUIRED, ex.reason());
+                        assertEquals(0, auditHook.startCount.get());
+                        assertEquals(1, auditHook.failureCount.get());
+                        assertEquals("secret", auditHook.lastFailureInput.get("credentials.password"));
+                    }
+
+                    @Test
+                    void governanceEnforcesRateLimitAndAuditsFailure() {
+                        CapturingAuditHook auditHook = new CapturingAuditHook();
+                        ToolInvocationGovernance localGovernance = new ToolInvocationGovernance(
+                                noOpAuthorizer(),
+                                new InMemoryToolRateLimiter(),
+                                auditHook
+                        );
+                        ToolRegistration registration = new ToolRegistration(
+                                "rate_limited_tool",
+                                "Rate limited tool",
+                                "POST",
+                                "/limited",
+                                true,
+                                true,
+                                "public",
+                                List.of("throttle"),
+                                false,
+                                true,
+                                List.of(),
+                                1
+                        );
+
+                        localGovernance.beforeInvocation(registration, Map.of("auth.subject", "alice"));
+                        ToolGovernanceException ex = assertThrows(ToolGovernanceException.class,
+                                () -> localGovernance.beforeInvocation(registration, Map.of("auth.subject", "alice")));
+
+                        assertEquals(ToolGovernanceException.Reason.RATE_LIMIT_EXCEEDED, ex.reason());
+                        assertEquals(1, auditHook.startCount.get());
+                        assertEquals(1, auditHook.failureCount.get());
+                    }
+
+                    @Test
+                    void auditMaskingSupportsLiteralAndNestedMaskFields() {
+                        Map<String, Object> nestedItem = new LinkedHashMap<>();
+                        nestedItem.put("secret", "item-secret");
+                        nestedItem.put("name", "first");
+
+                        Map<String, Object> profile = new LinkedHashMap<>();
+                        profile.put("email", "owner@example.test");
+
+                        Map<String, Object> input = new LinkedHashMap<>();
+                        input.put("creditCardNumber", "4111111111111111");
+                        input.put("profile", profile);
+                        input.put("items", List.of(nestedItem));
+                        input.put("auth.subject", "alice");
+
+                        Map<String, Object> masked = AuditMasking.maskInput(input, List.of(
+                                "creditCardNumber",
+                                "profile.email",
+                                "items.secret",
+                                "auth.subject"
+                        ));
+
+                        assertEquals("***", masked.get("creditCardNumber"));
+                        Map<?, ?> maskedProfile = (Map<?, ?>) masked.get("profile");
+                        assertEquals("***", maskedProfile.get("email"));
+                        List<?> maskedItems = (List<?>) masked.get("items");
+                        Map<?, ?> maskedFirstItem = (Map<?, ?>) maskedItems.get(0);
+                        assertEquals("***", maskedFirstItem.get("secret"));
+                        assertEquals("***", masked.get("auth.subject"));
+                        assertEquals("4111111111111111", input.get("creditCardNumber"));
+                    }
+
+                    private ToolAuthorizer noOpAuthorizer() {
+                        return (registration, input) -> {
+                        };
+                    }
+
+                    private ToolRateLimiter noOpRateLimiter() {
+                        return (registration, input) -> {
+                        };
+                    }
+
+                    private static final class CapturingAuditHook implements ToolAuditHook {
+                        private final AtomicInteger startCount = new AtomicInteger();
+                        private final AtomicInteger failureCount = new AtomicInteger();
+                        private final Map<String, Object> lastFailureInput = new LinkedHashMap<>();
+
+                        @Override
+                        public void onInvocationStart(ToolRegistration registration, Map<String, Object> input) {
+                            startCount.incrementAndGet();
+                        }
+
+                        @Override
+                        public void onInvocationSuccess(
+                                ToolRegistration registration,
+                                Map<String, Object> input,
+                                Map<String, Object> output
+                        ) {
+                        }
+
+                        @Override
+                        public void onInvocationFailure(
+                                ToolRegistration registration,
+                                Map<String, Object> input,
+                                RuntimeException error
+                        ) {
+                            failureCount.incrementAndGet();
+                            lastFailureInput.clear();
+                            lastFailureInput.putAll(input);
+                        }
                     }
 
                     private record CapturedRequest(String method, String pathAndQuery, String body) {

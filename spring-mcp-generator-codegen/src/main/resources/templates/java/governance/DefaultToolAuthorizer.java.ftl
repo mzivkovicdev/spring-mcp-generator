@@ -18,9 +18,7 @@ public class DefaultToolAuthorizer implements ToolAuthorizer {
         Map<String, Object> safeInput = input == null ? Map.of() : input;
         Object subject = safeInput.get("auth.subject");
         if (subject == null || String.valueOf(subject).isBlank()) {
-            throw new IllegalStateException("Tool '" + registration.name()
-                    + "' requires authentication. Provide input field 'auth.subject' "
-                    + "or replace ToolAuthorizer with a project-specific implementation.");
+            throw ToolGovernanceException.authenticationRequired(registration.name());
         }
     }
 }

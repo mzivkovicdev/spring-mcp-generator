@@ -175,6 +175,12 @@ class GeneratedProjectSmokeFixturesIntegrationTest {
                 "Fixture '" + fixtureName + "' did not generate ToolRegistration class.");
         assertTrue(Files.exists(javaFile(output, basePackage, "client/UpstreamApiClient.java")),
                 "Fixture '" + fixtureName + "' did not generate UpstreamApiClient class.");
+        assertTrue(Files.exists(javaFile(output, basePackage, "governance/ToolInvocationGovernance.java")),
+                "Fixture '" + fixtureName + "' did not generate ToolInvocationGovernance class.");
+        assertTrue(Files.exists(javaFile(output, basePackage, "governance/ToolGovernanceException.java")),
+                "Fixture '" + fixtureName + "' did not generate ToolGovernanceException class.");
+        assertTrue(Files.exists(javaFile(output, basePackage, "governance/AuditMasking.java")),
+                "Fixture '" + fixtureName + "' did not generate AuditMasking helper.");
 
         for (String handlerClass : handlerClasses) {
             assertTrue(Files.exists(javaFile(output, basePackage, "tools/" + handlerClass + ".java")),
