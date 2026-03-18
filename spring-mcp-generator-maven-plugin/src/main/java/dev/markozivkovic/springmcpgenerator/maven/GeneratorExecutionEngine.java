@@ -37,9 +37,18 @@ public class GeneratorExecutionEngine {
     }
 
     public GenerationExecutionResult previewIncremental(GeneratorExecutionRequest request) {
+        return previewIncremental(request, false);
+    }
+
+    public GenerationExecutionResult previewIncremental(
+            GeneratorExecutionRequest request,
+            boolean mergeSafe
+    ) {
         GeneratorSpec spec = validate(request);
         List<GenerationFile> plannedFiles = projectGenerator.plan(spec);
-        IncrementalGenerationReport report = IncrementalFileWriter.analyze(plannedFiles, request.outputDirectory());
+        IncrementalGenerationReport report = mergeSafe
+                ? IncrementalFileWriter.analyzeMergeSafe(plannedFiles, request.outputDirectory())
+                : IncrementalFileWriter.analyze(plannedFiles, request.outputDirectory());
         return new GenerationExecutionResult(spec, report);
     }
 
@@ -47,17 +56,31 @@ public class GeneratorExecutionEngine {
             GeneratorExecutionRequest request,
             boolean overwriteChangedFiles
     ) {
+        return generateIncremental(request, overwriteChangedFiles, false);
+    }
+
+    public GenerationExecutionResult generateIncremental(
+            GeneratorExecutionRequest request,
+            boolean overwriteChangedFiles,
+            boolean mergeSafe
+    ) {
         GeneratorSpec spec = validate(request);
         List<GenerationFile> plannedFiles = projectGenerator.plan(spec);
-        IncrementalGenerationReport report = IncrementalFileWriter.write(
-                plannedFiles,
-                request.outputDirectory(),
-                overwriteChangedFiles
-        );
+        IncrementalGenerationReport report = mergeSafe
+                ? IncrementalFileWriter.writeMergeSafe(
+                        plannedFiles,
+                        request.outputDirectory(),
+                        overwriteChangedFiles
+                )
+                : IncrementalFileWriter.write(
+                        plannedFiles,
+                        request.outputDirectory(),
+                        overwriteChangedFiles
+                );
         return new GenerationExecutionResult(spec, report);
     }
 
     public GeneratorSpec generate(GeneratorExecutionRequest request) {
-        return generateIncremental(request, true).spec();
+        return generateIncremental(request, true, false).spec();
     }
 }

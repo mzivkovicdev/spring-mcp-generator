@@ -32,6 +32,22 @@ public record IncrementalGenerationReport(List<GenerationFileChange> files) {
         return count(GenerationFileChangeStatus.SKIPPED);
     }
 
+    public long conflictCount() {
+        return count(GenerationFileChangeStatus.CONFLICT);
+    }
+
+    public long countOwnership(GenerationFileOwnership ownership) {
+        return files.stream().filter(file -> file.ownership() == ownership).count();
+    }
+
+    public long managedCount() {
+        return countOwnership(GenerationFileOwnership.MANAGED);
+    }
+
+    public long protectedCount() {
+        return countOwnership(GenerationFileOwnership.PROTECTED);
+    }
+
     public List<GenerationFileChange> filesWithStatus(GenerationFileChangeStatus status) {
         return files.stream().filter(file -> file.status() == status).toList();
     }

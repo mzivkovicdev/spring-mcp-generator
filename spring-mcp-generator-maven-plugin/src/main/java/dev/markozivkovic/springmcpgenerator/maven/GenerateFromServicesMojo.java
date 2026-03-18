@@ -132,7 +132,7 @@ public class GenerateFromServicesMojo extends AbstractGeneratorMojo {
                     outputDirectory.toPath(),
                     defaults()
             );
-            GenerationExecutionResult result = engine.generateIncremental(request, overwriteChangedFiles);
+            GenerationExecutionResult result = engine.generateIncremental(request, overwriteChangedFiles, mergeSafe);
             GeneratorSpec spec = result.spec();
 
             getLog().info("Service-driven MCP generation complete.");
@@ -143,6 +143,7 @@ public class GenerateFromServicesMojo extends AbstractGeneratorMojo {
                             + " -> " + tool.toolName() + " (" + tool.operationId() + ")"));
             getLog().info("Generated MCP server project for " + spec.mcpServerSpec().tools().size() + " tool(s)");
             getLog().info("Overwrite changed files: " + overwriteChangedFiles);
+            getLog().info("Merge-safe mode: " + mergeSafe);
             getLog().info("Output directory: " + outputDirectory);
             logRegenerationSummary(result.report(), false);
         } catch (MojoFailureException e) {

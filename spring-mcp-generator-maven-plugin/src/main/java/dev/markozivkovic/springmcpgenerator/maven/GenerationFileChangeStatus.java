@@ -7,5 +7,6 @@ public enum GenerationFileChangeStatus {
     ADDED,
     CHANGED,
     UNCHANGED,
-    SKIPPED
+    SKIPPED,
+    CONFLICT
 }

@@ -45,6 +45,9 @@ public abstract class AbstractGeneratorMojo extends AbstractMojo {
     @Parameter(property = "springMcp.logUnchangedFiles", defaultValue = "false")
     protected boolean logUnchangedFiles;
 
+    @Parameter(property = "springMcp.mergeSafe", defaultValue = "false")
+    protected boolean mergeSafe;
+
     protected GeneratorExecutionEngine engine() {
         return new GeneratorExecutionEngine();
     }
@@ -74,11 +77,16 @@ public abstract class AbstractGeneratorMojo extends AbstractMojo {
                 + "added=" + report.addedCount()
                 + ", changed=" + report.changedCount()
                 + ", unchanged=" + report.unchangedCount()
-                + ", skipped=" + report.skippedCount());
+                + ", skipped=" + report.skippedCount()
+                + ", conflicts=" + report.conflictCount());
+        getLog().info("Ownership summary: managed=" + report.managedCount()
+                + ", protected=" + report.protectedCount()
+                + ", mergeSafe=" + mergeSafe);
 
         logChanges(GenerationFileChangeStatus.ADDED, report.filesWithStatus(GenerationFileChangeStatus.ADDED), false);
         logChanges(GenerationFileChangeStatus.CHANGED, report.filesWithStatus(GenerationFileChangeStatus.CHANGED), false);
         logChanges(GenerationFileChangeStatus.SKIPPED, report.filesWithStatus(GenerationFileChangeStatus.SKIPPED), true);
+        logChanges(GenerationFileChangeStatus.CONFLICT, report.filesWithStatus(GenerationFileChangeStatus.CONFLICT), true);
         if (logUnchangedFiles) {
             logChanges(GenerationFileChangeStatus.UNCHANGED, report.filesWithStatus(GenerationFileChangeStatus.UNCHANGED), false);
         }
@@ -90,10 +98,12 @@ public abstract class AbstractGeneratorMojo extends AbstractMojo {
             boolean warn
     ) {
         for (GenerationFileChange file : files) {
+            String line = " [" + status + "][" + file.ownership() + "] " + file.relativePath()
+                    + (file.detail().isBlank() ? "" : " | " + file.detail());
             if (warn) {
-                getLog().warn(" [" + status + "] " + file.relativePath());
+                getLog().warn(line);
             } else {
-                getLog().info(" [" + status + "] " + file.relativePath());
+                getLog().info(line);
             }
         }
     }

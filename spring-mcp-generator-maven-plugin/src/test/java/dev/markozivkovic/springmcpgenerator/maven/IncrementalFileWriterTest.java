@@ -38,6 +38,7 @@ class IncrementalFileWriterTest {
         assertEquals(1, report.changedCount());
         assertEquals(1, report.unchangedCount());
         assertEquals(0, report.skippedCount());
+        assertEquals(0, report.conflictCount());
     }
 
     @Test
@@ -81,5 +82,57 @@ class IncrementalFileWriterTest {
         assertEquals(0, report.unchangedCount());
         assertEquals(1, report.skippedCount());
         assertEquals("existing", Files.readString(file));
+    }
+
+    @Test
+    void reportsConflictAndPreservesProtectedUserEditedFilesInMergeSafeMode() throws Exception {
+        Path output = tempDir.resolve("generated");
+        Files.createDirectories(output);
+        String relativePath = "src/main/java/dev/demo/tools/CreateOrderToolHandler.java";
+
+        IncrementalFileWriter.writeMergeSafe(
+                List.of(new GenerationFile(relativePath, "generated-v1")),
+                output,
+                true
+        );
+
+        Path target = output.resolve(relativePath);
+        Files.createDirectories(target.getParent());
+        Files.writeString(target, "user-edited-content");
+
+        IncrementalGenerationReport report = IncrementalFileWriter.writeMergeSafe(
+                List.of(new GenerationFile(relativePath, "generated-v1")),
+                output,
+                true
+        );
+
+        assertEquals(1, report.conflictCount());
+        assertEquals(GenerationFileOwnership.PROTECTED, report.files().get(0).ownership());
+        assertEquals(GenerationFileChangeStatus.CONFLICT, report.files().get(0).status());
+        assertEquals("user-edited-content", Files.readString(target));
+    }
+
+    @Test
+    void safelyReplacesProtectedFileWhenNoLocalEditsDetected() throws Exception {
+        Path output = tempDir.resolve("generated");
+        Files.createDirectories(output);
+        String relativePath = "src/main/resources/application.yml";
+
+        IncrementalFileWriter.writeMergeSafe(
+                List.of(new GenerationFile(relativePath, "generated-v1")),
+                output,
+                true
+        );
+
+        IncrementalGenerationReport report = IncrementalFileWriter.writeMergeSafe(
+                List.of(new GenerationFile(relativePath, "generated-v2")),
+                output,
+                true
+        );
+
+        Path target = output.resolve(relativePath);
+        assertEquals(1, report.changedCount());
+        assertEquals(0, report.conflictCount());
+        assertEquals("generated-v2", Files.readString(target));
     }
 }

@@ -121,6 +121,87 @@ class IncrementalRegenerationIntegrationTest {
         assertEquals(before, Files.getLastModifiedTime(handler));
     }
 
+    @Test
+    void openApiFlowMergeSafePreservesEditedProtectedHandlerAsConflict() throws Exception {
+        Path fixture = fixturePath("openapi");
+        Path output = tempDir.resolve("generated-openapi-merge-safe");
+
+        GeneratorExecutionRequest request = new GeneratorExecutionRequest(
+                fixture.resolve("openapi.yaml"),
+                fixture.resolve("mcp-generator.yaml"),
+                output,
+                defaults("merge-safe-openapi", "dev.markozivkovic.generated.mergesafe.openapi")
+        );
+
+        GeneratorExecutionEngine engine = new GeneratorExecutionEngine();
+        engine.generateIncremental(request, true, true);
+
+        Path handler = output.resolve(
+                "src/main/java/dev/markozivkovic/generated/mergesafe/openapi/tools/CreateOrderToolHandler.java");
+        Files.writeString(handler, "user-edit-openapi");
+
+        GenerationExecutionResult second = engine.generateIncremental(request, true, true);
+
+        assertTrue(second.report().conflictCount() > 0);
+        assertEquals("user-edit-openapi", Files.readString(handler));
+    }
+
+    @Test
+    void controllerFlowMergeSafePreservesEditedProtectedHandlerAsConflict() throws Exception {
+        Path fixture = fixturePath("controller");
+        Path output = tempDir.resolve("generated-controller-merge-safe");
+
+        GeneratorExecutionRequest request = new GeneratorExecutionRequest(
+                fixture.resolve("src"),
+                fixture.resolve("mcp-generator.yaml"),
+                output,
+                defaults("merge-safe-controller", "dev.markozivkovic.generated.mergesafe.controller")
+        );
+
+        GeneratorExecutionEngine engine = new GeneratorExecutionEngine(
+                new SpringMvcCanonicalModelReader(new SpringControllerScanner(), "source", true),
+                new SpringBootMcpProjectGenerator()
+        );
+        engine.generateIncremental(request, true, true);
+
+        Path handler = output.resolve(
+                "src/main/java/dev/markozivkovic/generated/mergesafe/controller/tools/OrdersControllerCreateOrderToolHandler.java");
+        Files.writeString(handler, "user-edit-controller");
+
+        GenerationExecutionResult second = engine.generateIncremental(request, true, true);
+
+        assertTrue(second.report().conflictCount() > 0);
+        assertEquals("user-edit-controller", Files.readString(handler));
+    }
+
+    @Test
+    void serviceFlowMergeSafePreservesEditedProtectedHandlerAsConflict() throws Exception {
+        Path fixture = fixturePath("service");
+        Path output = tempDir.resolve("generated-service-merge-safe");
+
+        GeneratorExecutionRequest request = new GeneratorExecutionRequest(
+                fixture.resolve("src"),
+                fixture.resolve("mcp-generator.yaml"),
+                output,
+                defaults("merge-safe-service", "dev.markozivkovic.generated.mergesafe.service")
+        );
+
+        GeneratorExecutionEngine engine = new GeneratorExecutionEngine(
+                new SpringServiceCanonicalModelReader(new ServiceMethodScanner(), "source", true),
+                new SpringBootMcpProjectGenerator()
+        );
+        engine.generateIncremental(request, true, true);
+
+        Path handler = output.resolve(
+                "src/main/java/dev/markozivkovic/generated/mergesafe/service/tools/OrdersServiceCreateOrderToolHandler.java");
+        Files.writeString(handler, "user-edit-service");
+
+        GenerationExecutionResult second = engine.generateIncremental(request, true, true);
+
+        assertTrue(second.report().conflictCount() > 0);
+        assertEquals("user-edit-service", Files.readString(handler));
+    }
+
     private GeneratorProjectSpec defaults(String artifactId, String basePackage) {
         return new GeneratorProjectSpec(
                 "dev.markozivkovic",
