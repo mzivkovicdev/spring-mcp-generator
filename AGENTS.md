@@ -12,13 +12,17 @@ This repository contains the open source project **Spring MCP Generator**.
 
 ## Mission
 
-Build a **Maven-first code generator** that turns **OpenAPI specifications** into **production-ready Spring Boot MCP server code**.
+Build a **Maven-first generator and analysis tool** that turns **OpenAPI specifications** and **existing Spring applications** into **production-ready Spring Boot MCP server code**.
 
-The project must be designed so it can later support:
+The project supports multiple input modes while preserving:
 
-- scanning existing Spring `@RestController` classes
-- scanning service-layer methods
-- production-grade security and governance features
+- a shared canonical model
+- readable generated code
+- Maven-first developer experience
+- safe, incremental evolution
+- practical governance/security controls
+
+---
 
 ## Source of truth
 
@@ -34,43 +38,113 @@ If this file and another local instruction conflict, prefer the brief unless the
 
 ## Product principles
 
-1. **OpenAPI-first in v1**
-   - The first version must take an OpenAPI 3.x file as input.
+1. **OpenAPI-first foundation**
+   - OpenAPI remains a first-class input mode.
+   - New capabilities must not regress the OpenAPI-based flow.
 
-2. **Canonical model internally**
-   - Do not couple the generator directly to OpenAPI classes across the whole codebase.
+2. **Spring-native expansion**
+   - The project also supports Spring-native analysis and generation from controllers and services.
+   - These flows should reuse shared architecture wherever practical.
+
+3. **Canonical model internally**
+   - Do not couple the generator directly to OpenAPI classes, Spring MVC reflection details, or service scanning details across the whole codebase.
    - Map external inputs into an internal canonical model first.
 
-3. **Inspectable generated code**
+4. **Inspectable generated code**
    - Generate normal, readable Java/Spring source files.
-   - Avoid black-box runtime magic.
+   - Avoid black-box runtime magic unless there is a strong technical reason.
 
-4. **Maven plugin DX matters**
+5. **Maven plugin DX matters**
    - This project should feel natural to Java/Maven developers.
    - Plugin UX is a core differentiator.
 
-5. **Safe evolution**
-   - Keep architecture extensible for future controller scanning, service scanning, and governance/security.
+6. **Safe evolution**
+   - Keep architecture extensible for:
+     - additional Spring-native capabilities
+     - richer governance/security behavior
+     - better regeneration workflows
+     - stronger enterprise/project-layout support
 
-6. **Do not over-engineer**
-   - Prefer a small working milestone over an oversized abstraction-heavy design.
+7. **Do not over-engineer**
+   - Prefer a small correct milestone over oversized abstraction-heavy design.
 
 ---
 
-## Current v1 scope
+## Current supported input modes
 
-Implement and improve these capabilities first:
+The project currently supports or actively evolves around these input modes:
+
+- OpenAPI 3.x input
+- Spring `@RestController` analysis/generation
+- Spring `@Service` analysis/generation
+
+All of these should converge through a shared canonical model where practical.
+
+---
+
+## Current supported capability areas
+
+The project currently includes or actively supports work in these areas:
+
+- OpenAPI validation / dry-run / generation
+- controller analysis
+- controller-based generation
+- service analysis
+- service-based generation
+- governance/security metadata per tool
+- override/config DSL
+- runtime governance/security enforcement hooks or behavior
+- model/schema export from analysis
+- generated-project smoke-test fixtures
+- incremental regeneration / diff-aware generation
+- merge-safe generation
+- multi-module Maven support
+
+This means the project is no longer only a “future-ready OpenAPI v1 skeleton”.
+It is a broader Spring MCP generation tool with multiple analysis and generation paths.
+
+---
+
+## Current Maven plugin goals
+
+The Maven plugin is a first-class deliverable.
+
+Expected goals include at least:
+
+- `generate`
+- `validate`
+- `dry-run`
+- `analyze-controllers`
+- `generate-from-controllers`
+- `analyze-services`
+- `generate-from-services`
+
+If additional goals or goal variants exist in the repository, keep them coherent with this Maven-first UX.
+
+When working on plugin tasks:
+
+- keep plugin parameters explicit and understandable
+- use sensible defaults
+- print useful logs/errors
+- make local execution straightforward
+- preserve backward compatibility where practical
+- avoid surprising behavior in multi-module or regeneration scenarios
+
+---
+
+## Current scope
+
+Implement and improve these capabilities:
 
 - parse OpenAPI 3.x input
-- optionally parse `mcp-generator.yaml`
-- map input into a canonical model
-- generate a Spring Boot MCP server skeleton
-- provide Maven plugin goals:
-  - `generate`
-  - `validate`
-  - `dry-run`
-
-Generated output should be human-readable and easy to inspect.
+- parse and apply generator configuration / override configuration
+- map all supported input modes into a canonical model
+- generate Spring Boot MCP server output
+- support analysis-first workflows for existing Spring applications
+- support governance/security metadata through the model and generated output
+- support safe regeneration workflows
+- support practical multi-module Maven usage
+- keep generated output human-readable and easy to inspect
 
 ---
 
@@ -78,14 +152,15 @@ Generated output should be human-readable and easy to inspect.
 
 Do **not** implement these unless explicitly requested:
 
-- scanning `@RestController` classes
-- scanning service-layer methods
-- full enterprise security enforcement
-- advanced policy engine
-- UI/dashboard
-- runtime bytecode instrumentation
 - support for non-Spring frameworks
+- UI/dashboard features
+- runtime bytecode instrumentation
+- full external policy-engine integration
+- full enterprise IAM platform integration
+- highly dynamic policy scripting
 - broad “platform” features unrelated to the generator core
+- cross-build-system support beyond Maven unless explicitly requested
+- large speculative abstractions without clear immediate value
 
 You may leave extension points for future support.
 
@@ -95,20 +170,23 @@ You may leave extension points for future support.
 
 The repository should remain a **multi-module Maven project**.
 
-Expected modules:
+Core expected modules include:
 
 - `spring-mcp-generator-core`
 - `spring-mcp-generator-openapi`
 - `spring-mcp-generator-codegen`
 - `spring-mcp-generator-maven-plugin`
 
-Possible future modules:
+Additional modules are acceptable when they clearly improve boundaries, for example around:
 
-- `spring-mcp-generator-scanner-springmvc`
-- `spring-mcp-generator-security`
-- `spring-mcp-generator-test-support`
+- Spring MVC scanning
+- service scanning
+- runtime governance/security support
+- test support
+- shared annotations
 
 Do not collapse everything into one giant module.
+Do not introduce unnecessary module sprawl.
 
 ---
 
@@ -121,7 +199,9 @@ Use packages under:
 - `dev.markozivkovic.springmcpgenerator.codegen`
 - `dev.markozivkovic.springmcpgenerator.maven`
 
-Generated code package names should be configurable.
+Additional package areas are acceptable if they align with actual repository modules and responsibilities.
+
+Generated code package names should remain configurable.
 
 ---
 
@@ -134,15 +214,17 @@ Generated code package names should be configurable.
 - Favor composition over inheritance.
 - Use interfaces only when they provide real value.
 - Keep generated output deterministic.
+- Keep analysis results deterministic.
 - Public APIs should have clear names and useful Javadoc when appropriate.
 - Fail fast on invalid input.
-- Do not silently ignore important mapping or generation issues.
+- Do not silently ignore important mapping, scanning, override, validation, or generation issues.
+- Prefer explicit supported/unsupported reporting over ambiguous implicit behavior.
 
 ---
 
 ## Canonical model guidance
 
-The internal model should stay independent from OpenAPI-specific implementation details as much as possible.
+The internal model should stay independent from OpenAPI-specific, controller-specific, and service-specific implementation details as much as possible.
 
 Typical concepts may include:
 
@@ -157,6 +239,38 @@ Typical concepts may include:
 
 Names can evolve, but the architecture should preserve this separation.
 
+The canonical model should remain the main bridge between:
+
+- OpenAPI input
+- controller-derived input
+- service-derived input
+- override/config application
+- generation
+- governance/security behavior
+
+Do not bypass the canonical model casually just because one input mode is easier to wire directly.
+
+---
+
+## Analysis and scanning rules
+
+When implementing controller/service analysis:
+
+- prefer readable, useful analysis output
+- clearly distinguish supported vs unsupported cases
+- do not silently skip important methods/endpoints
+- provide explicit reasons for unsupported patterns
+- derive tool names deterministically
+- preserve a path toward canonical-model reuse where practical
+- prefer conservative support classification over over-claiming support
+
+Analysis output should help users understand:
+
+- what was discovered
+- what is supported
+- what is unsupported
+- why
+
 ---
 
 ## Generation rules
@@ -167,16 +281,61 @@ When implementing generation logic:
 - generate stable file content
 - keep file structure predictable
 - make output easy for users to customize
+- keep generated runtime behavior inspectable
 - avoid destructive regeneration patterns unless explicitly designed and documented
 
-For v1, generation should produce at least:
+Generated output should remain understandable across all supported input modes.
+
+For the generator generally, output may include at least:
 
 - generated `pom.xml`
 - Spring Boot application class
 - MCP server configuration/registration code
-- handler stubs for generated tools
-- configuration file
-- generated project README
+- handler/adaptor/wrapper classes for generated tools
+- configuration/resources files
+- supporting metadata/runtime classes where needed
+- generated README or similar project guidance where applicable
+
+---
+
+## Regeneration rules
+
+The project supports more than one generation run over time.
+
+When implementing regeneration behavior:
+
+- prefer deterministic file comparison and update behavior
+- avoid rewriting unchanged files unnecessarily
+- make file ownership/management rules explicit
+- keep merge-safe behavior understandable
+- report added/changed/unchanged/skipped/conflicting files clearly
+- do not silently overwrite likely user-edited files in surprising ways
+
+Incremental and merge-safe behavior should improve developer trust, not reduce it.
+
+---
+
+## Governance and security rules
+
+Governance/security support is part of the project scope.
+
+When implementing governance/security features:
+
+- keep metadata consistent through the canonical model
+- keep override/config behavior deterministic
+- keep generated enforcement readable and inspectable
+- do not claim runtime enforcement for behavior that is not actually implemented
+- prefer explicit hook points and practical enforcement over fake enterprise complexity
+
+Good first-class concepts may include:
+
+- enabled/disabled tools
+- exposed name overrides
+- auth-required flags
+- audit configuration
+- field masking
+- rate-limiting metadata
+- classification/tags
 
 ---
 
@@ -190,12 +349,17 @@ Always provide clear errors for cases like:
 - invalid OpenAPI input
 - unsupported schema shapes
 - duplicate tool names
-- missing required `operationId`
-- override config referencing unknown operations
+- missing required identifiers where applicable
+- override config referencing unknown tools/operations
+- invalid governance/security metadata
+- invalid regeneration configuration
+- invalid multi-module configuration
+- ambiguous controller/service selection or mapping
+- unsupported analysis/generation patterns
 
-Do not silently drop operations or configuration.
+Do not silently drop operations, methods, metadata, or configuration.
 
-If something is unsupported, fail clearly or explain the limitation in code/comments/tests.
+If something is unsupported, fail clearly or explain the limitation in code/comments/tests/logs.
 
 ---
 
@@ -204,6 +368,7 @@ If something is unsupported, fail clearly or explain the limitation in code/comm
 All generated text-based files should use FreeMarker `.ftl` templates by default.
 
 This includes, whenever applicable:
+
 - XML
 - YAML
 - Markdown
@@ -211,26 +376,41 @@ This includes, whenever applicable:
 - properties/config files
 
 Do not keep large generated file content inline in Java code using string concatenation, text blocks, `String.format`, `.formatted(...)`, or similar approaches unless there is a strong technical reason.
+
 Prefer Java code to prepare a template model and let FTL templates define the output structure.
 
 ---
 
-## Maven plugin rules
+## Override/configuration rules
 
-The Maven plugin is a first-class deliverable.
+Configuration and override behavior are first-class usability concerns.
 
-Expected goals:
+When implementing config/override behavior:
 
-- `generate`
-- `validate`
-- `dry-run`
+- keep the structure deterministic
+- keep targeting rules clear
+- avoid ambiguous matching
+- validate unknown or conflicting references clearly
+- make precedence rules explicit
+- keep future extension possible without creating a complex policy language too early
 
-When working on plugin tasks:
+If the repository supports an evolved override DSL, preserve clarity and backward compatibility where practical.
 
-- keep plugin parameters explicit and understandable
-- use sensible defaults
-- print useful logs/errors
-- make local execution straightforward
+---
+
+## Multi-module rules
+
+The project supports practical Maven multi-module scenarios.
+
+When implementing multi-module behavior:
+
+- keep module/input/output resolution explicit
+- prefer deterministic configuration over heuristic guessing
+- preserve simple behavior for single-module users
+- fail clearly on ambiguous module resolution
+- keep generation output locations predictable
+
+Do not introduce heavy multi-module abstractions unless they solve a real current problem.
 
 ---
 
@@ -241,13 +421,18 @@ Every meaningful change should include appropriate tests.
 Prioritize:
 
 - unit tests for config parsing
-- unit tests for OpenAPI-to-canonical-model mapping
-- unit tests for file generation logic
+- unit tests for canonical-model mapping
+- unit tests for controller/service analysis behavior
+- unit tests for override/governance behavior
+- unit tests for regeneration and merge-safe behavior
+- unit tests for multi-module resolution where relevant
+- unit tests for runtime governance/security behavior where relevant
 - integration-style tests for end-to-end generation flow
+- smoke tests for generated project buildability
 
-If a task changes generator output, update or add tests that verify the new behavior.
+If a task changes analysis output, generator output, override behavior, regeneration behavior, or runtime behavior, update or add tests that verify the new behavior.
 
-Do not leave major generator behavior untested.
+Do not leave major project behavior untested.
 
 ---
 
@@ -255,14 +440,16 @@ Do not leave major generator behavior untested.
 
 Keep docs updated when behavior changes.
 
-Important docs:
+Important docs may include:
 
 - `README.md`
 - `docs/architecture.md`
 - `docs/roadmap.md`
 - `docs/configuration.md`
 
-When introducing a new feature or behavior, update documentation in the same change whenever practical.
+When introducing a new feature or behavior, update documentation in the same change whenever practical, unless the task explicitly says documentation should be deferred.
+
+If documentation is intentionally deferred, keep code/tests/logging clear enough that the behavior remains understandable.
 
 ---
 
@@ -289,11 +476,12 @@ If build/test failures remain, clearly explain them.
 When given a task:
 
 1. Inspect the repository and relevant files first.
-2. Read `spring_mcp_generator_codex_brief.md` if the task touches architecture, scope, or generation behavior.
+2. Read `spring_mcp_generator_codex_brief.md` if the task touches architecture, scope, analysis, generation, runtime behavior, or configuration behavior.
 3. Make a short implementation plan.
 4. Implement the smallest correct version that satisfies the task.
-5. Run tests/build.
-6. Summarize:
+5. Add or update tests.
+6. Run tests/build.
+7. Summarize:
    - what changed
    - what commands were run
    - what passed
@@ -312,8 +500,9 @@ When tradeoffs appear, prefer this order:
 3. clean architecture
 4. test coverage
 5. readable generated output
-6. extensibility
-7. extra features
+6. deterministic behavior
+7. extensibility
+8. extra features
 
 ---
 
@@ -321,12 +510,14 @@ When tradeoffs appear, prefer this order:
 
 A good contribution in this repository usually means:
 
-- it keeps the project aligned with the OpenAPI-first generator vision
+- it keeps the project aligned with the Spring MCP Generator product vision
 - it preserves the canonical model architecture
-- it improves Maven plugin usability
+- it improves or preserves Maven plugin usability
 - it keeps generated code readable
+- it keeps analysis output useful
 - it adds or preserves tests
 - it avoids unnecessary complexity
+- it does not regress existing OpenAPI/controller/service flows
 
 ---
 
@@ -341,3 +532,4 @@ Optimize for:
 - maintainability
 - strong first impression
 - practical incremental progress
+- trust in generated and analyzed results
