@@ -212,6 +212,57 @@ class AnalyzeServicesMojoTest {
         assertTrue(ex.getMessage().contains("Unsupported service analysis export format"));
     }
 
+    @Test
+    void supportsModuleAwareServiceAnalysisInputAndReportOutput() throws Exception {
+        Path root = tempDir.resolve("reactor");
+        Path sourceModule = root.resolve("service-module");
+        Path reportModule = root.resolve("generated-module");
+        Path sourceRoot = sourceModule.resolve("src/main/java");
+        Path packageDir = sourceRoot.resolve("demo");
+        Files.createDirectories(packageDir);
+        Files.createDirectories(reportModule);
+        writeReactorPom(root, "service-module", "generated-module");
+
+        Files.writeString(packageDir.resolve("OrdersService.java"), """
+                package demo;
+
+                import org.springframework.stereotype.Service;
+                import dev.markozivkovic.springmcpgenerator.scannerservice.annotation.McpTool;
+
+                @Service
+                public class OrdersService {
+
+                    @McpTool
+                    public String list(String status) {
+                        return status;
+                    }
+                }
+                """);
+
+        AnalyzeServicesMojo mojo = new AnalyzeServicesMojo();
+        setField(mojo, "serviceScanPath", null);
+        setField(mojo, "serviceScanMode", "source");
+        setField(mojo, "writeServiceAnalysis", true);
+        setField(mojo, "serviceAnalysisOutputFile", new java.io.File("target/reports/service-analysis.json"));
+        setField(mojo, "serviceAnalysisExportFormat", "json");
+        setField(mojo, "failOnUnsupported", true);
+        setField(mojo, "projectBuildOutputDirectory", root.resolve("target/classes").toFile());
+        setField(mojo, "projectSourceDirectory", root.resolve("src/main/java").toFile());
+        setField(mojo, "outputDirectory", null);
+        setField(mojo, "inputModule", "service-module");
+        setField(mojo, "outputModule", "generated-module");
+        setField(mojo, "executionRootDirectory", root.toFile());
+        setField(mojo, "projectBaseDirectory", root.toFile());
+        setField(mojo, "projectBuildDirectory", root.resolve("target").toFile());
+
+        mojo.execute();
+
+        Path report = reportModule.resolve("target/reports/service-analysis.json");
+        assertTrue(Files.exists(report));
+        String content = Files.readString(report);
+        assertTrue(content.contains("\"analysisType\": \"service\""));
+    }
+
     private AnalyzeServicesMojo configuredMojo(
             Path sourceRoot,
             Path reportPath,
@@ -329,5 +380,28 @@ class AnalyzeServicesMojoTest {
             }
         }
         throw new IllegalArgumentException("Field not found: " + fieldName + " on " + target.getClass().getName());
+    }
+
+    private void writeReactorPom(Path root, String... modules) throws Exception {
+        Files.createDirectories(root);
+        StringBuilder moduleXml = new StringBuilder();
+        for (String module : modules) {
+            moduleXml.append("        <module>").append(module).append("</module>").append(System.lineSeparator());
+        }
+
+        Files.writeString(root.resolve("pom.xml"), """
+                <project xmlns="http://maven.apache.org/POM/4.0.0"
+                         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+                    <modelVersion>4.0.0</modelVersion>
+                    <groupId>dev.markozivkovic</groupId>
+                    <artifactId>reactor</artifactId>
+                    <version>1.0.0</version>
+                    <packaging>pom</packaging>
+                    <modules>
+                """ + moduleXml + """
+                    </modules>
+                </project>
+                """);
     }
 }

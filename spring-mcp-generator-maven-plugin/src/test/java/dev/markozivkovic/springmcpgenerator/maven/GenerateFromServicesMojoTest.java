@@ -3,6 +3,7 @@ package dev.markozivkovic.springmcpgenerator.maven;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -208,6 +209,96 @@ class GenerateFromServicesMojoTest {
                         && line.contains("not annotated with @McpTool")));
     }
 
+    @Test
+    void supportsModuleAwareServiceInputAndOutput() throws Exception {
+        Path root = tempDir.resolve("reactor");
+        Path sourceModule = root.resolve("service-module");
+        Path generatedModule = root.resolve("generated-module");
+        Path sourceRoot = sourceModule.resolve("src/main/java");
+        Path packageDir = sourceRoot.resolve("demo");
+        Files.createDirectories(packageDir);
+        Files.createDirectories(generatedModule);
+        writeReactorPom(root, "service-module", "generated-module");
+
+        Files.writeString(packageDir.resolve("OrdersService.java"), """
+                package demo;
+
+                import org.springframework.stereotype.Service;
+                import dev.markozivkovic.springmcpgenerator.scannerservice.annotation.McpTool;
+
+                @Service
+                public class OrdersService {
+
+                    @McpTool
+                    public String list(String status) {
+                        return status;
+                    }
+                }
+                """);
+
+        CapturingLog log = new CapturingLog();
+        GenerateFromServicesMojo mojo = new GenerateFromServicesMojo();
+        setField(mojo, "serviceScanPath", null);
+        setField(mojo, "serviceScanMode", "source");
+        setField(mojo, "failOnUnsupported", true);
+        setField(mojo, "projectBuildOutputDirectory", root.resolve("target/classes").toFile());
+        setField(mojo, "projectSourceDirectory", root.resolve("src/main/java").toFile());
+        setField(mojo, "outputDirectory", null);
+        setField(mojo, "inputModule", "service-module");
+        setField(mojo, "outputModule", "generated-module");
+        setField(mojo, "executionRootDirectory", root.toFile());
+        setField(mojo, "projectBaseDirectory", root.toFile());
+        setField(mojo, "projectBuildDirectory", root.resolve("target").toFile());
+        setField(mojo, "generatedGroupId", "dev.markozivkovic");
+        setField(mojo, "generatedArtifactId", "order-mcp-server");
+        setField(mojo, "generatedVersion", "0.1.0-SNAPSHOT");
+        setField(mojo, "generatedBasePackage", "dev.markozivkovic.generated.orders");
+        setField(mojo, "generatedProjectName", "Order MCP Server");
+        setField(mojo, "generatedDescription", "Generated from services");
+        setField(mojo, "generatorConfig", (File) null);
+        mojo.setLog(log);
+        mojo.execute();
+
+        Path output = generatedModule.resolve("target/generated-mcp-server");
+        assertTrue(Files.exists(output.resolve("pom.xml")));
+        assertTrue(Files.exists(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/tools/OrdersServiceListToolHandler.java")));
+        assertTrue(log.infoLines.stream().anyMatch(line -> line.contains("Analyzed module: service-module")));
+        assertTrue(log.infoLines.stream().anyMatch(line -> line.contains("Output directory: generated-module/target/generated-mcp-server")));
+    }
+
+    @Test
+    void failsClearlyForAmbiguousServiceScanFromReactorRootWithoutInputModule() throws Exception {
+        Path root = tempDir.resolve("reactor-ambiguous");
+        Files.createDirectories(root.resolve("orders-service/src/main/java/demo"));
+        Files.createDirectories(root.resolve("billing-service/src/main/java/demo"));
+        writeReactorPom(root, "orders-service", "billing-service");
+
+        GenerateFromServicesMojo mojo = new GenerateFromServicesMojo();
+        setField(mojo, "serviceScanPath", null);
+        setField(mojo, "serviceScanMode", "auto");
+        setField(mojo, "failOnUnsupported", true);
+        setField(mojo, "projectBuildOutputDirectory", root.resolve("target/classes").toFile());
+        setField(mojo, "projectSourceDirectory", root.resolve("src/main/java").toFile());
+        setField(mojo, "outputDirectory", null);
+        setField(mojo, "inputModule", null);
+        setField(mojo, "outputModule", null);
+        setField(mojo, "executionRootDirectory", root.toFile());
+        setField(mojo, "projectBaseDirectory", root.toFile());
+        setField(mojo, "projectBuildDirectory", root.resolve("target").toFile());
+        setField(mojo, "generatedGroupId", "dev.markozivkovic");
+        setField(mojo, "generatedArtifactId", "order-mcp-server");
+        setField(mojo, "generatedVersion", "0.1.0-SNAPSHOT");
+        setField(mojo, "generatedBasePackage", "dev.markozivkovic.generated.orders");
+        setField(mojo, "generatedProjectName", "Order MCP Server");
+        setField(mojo, "generatedDescription", "Generated from services");
+        setField(mojo, "generatorConfig", (File) null);
+
+        MojoFailureException ex = assertThrows(MojoFailureException.class, mojo::execute);
+        assertTrue(ex.getMessage().contains("Ambiguous module resolution"));
+        assertTrue(ex.getMessage().contains("springMcp.inputModule"));
+    }
+
     private GenerateFromServicesMojo configuredMojo(
             Path sourceRoot,
             Path outputDirectory,
@@ -330,5 +421,28 @@ class GenerateFromServicesMojoTest {
             }
         }
         throw new IllegalArgumentException("Field not found: " + fieldName + " on " + target.getClass().getName());
+    }
+
+    private void writeReactorPom(Path root, String... modules) throws Exception {
+        Files.createDirectories(root);
+        StringBuilder moduleXml = new StringBuilder();
+        for (String module : modules) {
+            moduleXml.append("        <module>").append(module).append("</module>").append(System.lineSeparator());
+        }
+
+        Files.writeString(root.resolve("pom.xml"), """
+                <project xmlns="http://maven.apache.org/POM/4.0.0"
+                         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+                    <modelVersion>4.0.0</modelVersion>
+                    <groupId>dev.markozivkovic</groupId>
+                    <artifactId>reactor</artifactId>
+                    <version>1.0.0</version>
+                    <packaging>pom</packaging>
+                    <modules>
+                """ + moduleXml + """
+                    </modules>
+                </project>
+                """);
     }
 }

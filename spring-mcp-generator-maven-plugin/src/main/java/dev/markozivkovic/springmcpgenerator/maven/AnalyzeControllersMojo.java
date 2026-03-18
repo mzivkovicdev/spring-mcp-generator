@@ -58,12 +58,21 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         try {
+            ResolvedExecutionPaths paths = resolveExecutionPaths();
+            logModuleContext(paths);
+            requireExplicitInputModuleForAggregatorScan(paths, controllerScanPath, controllerScanMode, "analyze-controllers");
+
+            Path resolvedControllerScanPath = resolvePathInInputModule(controllerScanPath, paths);
+            Path resolvedClassesDirectory = paths.inputModuleDirectory().resolve("target/classes").normalize();
+            Path resolvedSourceDirectory = paths.inputModuleDirectory().resolve("src/main/java").normalize();
+            Path resolvedAnalysisOutputPath = resolvePathInOutputContext(controllerAnalysisOutputFile, paths);
+
             SpringControllerScanner scanner = new SpringControllerScanner();
             ControllerScanInputResolver.ScanInput input = scanInputResolver.resolve(
-                    controllerScanPath,
+                    resolvedControllerScanPath == null ? null : resolvedControllerScanPath.toFile(),
                     controllerScanMode,
-                    projectBuildOutputDirectory,
-                    projectSourceDirectory
+                    resolvedClassesDirectory.toFile(),
+                    resolvedSourceDirectory.toFile()
             );
             SpringControllerScanner.ControllerScanReport report = analyze(scanner, input);
             AnalysisExportFormat exportFormat = AnalysisExportFormat.parse(
@@ -76,7 +85,8 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
             int controllerCount = countControllers(report);
 
             getLog().info("Controller analysis complete.");
-            getLog().info("Input path: " + input.path());
+            getLog().info("Analyzed module: " + displayPath(paths, paths.inputModuleDirectory()));
+            getLog().info("Input path: " + displayPath(paths, input.path()));
             getLog().info("Scan mode: " + input.mode());
             getLog().info("Controllers discovered: " + controllerCount);
             getLog().info("Mapped operations: " + report.operations().size());
@@ -111,7 +121,7 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
                     });
 
             if (writeControllerAnalysis) {
-                writeReport(report, input, controllerCount, exportFormat);
+                writeReport(report, input, controllerCount, exportFormat, resolvedAnalysisOutputPath, paths);
             }
 
             if (unsupportedCount > 0 && failOnUnsupported) {
@@ -143,9 +153,10 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
             SpringControllerScanner.ControllerScanReport report,
             ControllerScanInputResolver.ScanInput input,
             int controllerCount,
-            AnalysisExportFormat exportFormat
+            AnalysisExportFormat exportFormat,
+            Path outputPath,
+            ResolvedExecutionPaths paths
     ) throws MojoExecutionException {
-        Path outputPath = controllerAnalysisOutputFile.toPath();
         try {
             if (outputPath.getParent() != null) {
                 Files.createDirectories(outputPath.getParent());
@@ -160,7 +171,7 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
                 );
             };
             Files.writeString(outputPath, json);
-            getLog().info("Controller analysis report written to: " + outputPath.toAbsolutePath()
+            getLog().info("Controller analysis report written to: " + displayPath(paths, outputPath)
                     + " (format: " + exportFormat.value() + ")");
         } catch (Exception e) {
             throw new MojoExecutionException("Failed writing controller analysis report to " + outputPath, e);

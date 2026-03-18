@@ -53,12 +53,21 @@ public class AnalyzeServicesMojo extends AbstractGeneratorMojo {
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         try {
+            ResolvedExecutionPaths paths = resolveExecutionPaths();
+            logModuleContext(paths);
+            requireExplicitInputModuleForAggregatorScan(paths, serviceScanPath, serviceScanMode, "analyze-services");
+
+            Path resolvedServiceScanPath = resolvePathInInputModule(serviceScanPath, paths);
+            Path resolvedClassesDirectory = paths.inputModuleDirectory().resolve("target/classes").normalize();
+            Path resolvedSourceDirectory = paths.inputModuleDirectory().resolve("src/main/java").normalize();
+            Path resolvedAnalysisOutputPath = resolvePathInOutputContext(serviceAnalysisOutputFile, paths);
+
             ServiceMethodScanner scanner = new ServiceMethodScanner();
             ServiceScanInputResolver.ScanInput input = scanInputResolver.resolve(
-                    serviceScanPath,
+                    resolvedServiceScanPath == null ? null : resolvedServiceScanPath.toFile(),
                     serviceScanMode,
-                    projectBuildOutputDirectory,
-                    projectSourceDirectory
+                    resolvedClassesDirectory.toFile(),
+                    resolvedSourceDirectory.toFile()
             );
             ServiceMethodScanner.ServiceScanReport report = analyze(scanner, input);
             AnalysisExportFormat exportFormat = AnalysisExportFormat.parse(
@@ -76,7 +85,8 @@ public class AnalyzeServicesMojo extends AbstractGeneratorMojo {
             int serviceCount = countServices(report);
 
             getLog().info("Service analysis complete.");
-            getLog().info("Input path: " + input.path());
+            getLog().info("Analyzed module: " + displayPath(paths, paths.inputModuleDirectory()));
+            getLog().info("Input path: " + displayPath(paths, input.path()));
             getLog().info("Scan mode: " + input.mode());
             getLog().info("Services discovered: " + serviceCount);
             getLog().info("Mapped methods: " + report.methods().size());
@@ -118,7 +128,7 @@ public class AnalyzeServicesMojo extends AbstractGeneratorMojo {
                     });
 
             if (writeServiceAnalysis) {
-                writeReport(report, input, serviceCount, exportFormat);
+                writeReport(report, input, serviceCount, exportFormat, resolvedAnalysisOutputPath, paths);
             }
 
             if (unsupportedCount > 0 && failOnUnsupported) {
@@ -148,9 +158,10 @@ public class AnalyzeServicesMojo extends AbstractGeneratorMojo {
             ServiceMethodScanner.ServiceScanReport report,
             ServiceScanInputResolver.ScanInput input,
             int serviceCount,
-            AnalysisExportFormat exportFormat
+            AnalysisExportFormat exportFormat,
+            Path outputPath,
+            ResolvedExecutionPaths paths
     ) throws MojoExecutionException {
-        Path outputPath = serviceAnalysisOutputFile.toPath();
         try {
             if (outputPath.getParent() != null) {
                 Files.createDirectories(outputPath.getParent());
@@ -165,7 +176,7 @@ public class AnalyzeServicesMojo extends AbstractGeneratorMojo {
                 );
             };
             Files.writeString(outputPath, json);
-            getLog().info("Service analysis report written to: " + outputPath.toAbsolutePath()
+            getLog().info("Service analysis report written to: " + displayPath(paths, outputPath)
                     + " (format: " + exportFormat.value() + ")");
         } catch (Exception e) {
             throw new MojoExecutionException("Failed writing service analysis report to " + outputPath, e);

@@ -18,7 +18,10 @@ public class DryRunMojo extends AbstractGeneratorMojo {
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         try {
-            GenerationExecutionResult preview = engine().previewIncremental(request(), mergeSafe);
+            ResolvedExecutionPaths paths = resolveExecutionPaths();
+            logModuleContext(paths);
+
+            GenerationExecutionResult preview = engine().previewIncremental(request(paths), mergeSafe);
             GeneratorSpec spec = preview.spec();
             getLog().info("Dry run successful. Resolved tool metadata:");
             spec.mcpServerSpec().tools().stream()
@@ -35,7 +38,11 @@ public class DryRunMojo extends AbstractGeneratorMojo {
                             : tool.rateLimitPolicy().requestsPerMinute())
                             + ", tags=" + tool.tags()
                             + ")"));
-            getLog().info("Dry-run output directory: " + outputDirectory);
+            getLog().info("OpenAPI input: " + displayPath(paths, paths.inputSpec()));
+            if (paths.generatorConfig() != null) {
+                getLog().info("Generator config: " + displayPath(paths, paths.generatorConfig()));
+            }
+            getLog().info("Dry-run output directory: " + displayPath(paths, paths.outputDirectory()));
             getLog().info("Overwrite changed files (if generate is executed): " + overwriteChangedFiles);
             getLog().info("Merge-safe mode (if generate is executed): " + mergeSafe);
             logRegenerationSummary(preview.report(), true);

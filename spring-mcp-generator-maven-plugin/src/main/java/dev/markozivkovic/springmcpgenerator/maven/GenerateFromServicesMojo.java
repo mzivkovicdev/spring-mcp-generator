@@ -1,6 +1,7 @@
 package dev.markozivkovic.springmcpgenerator.maven;
 
 import java.io.File;
+import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -47,12 +48,25 @@ public class GenerateFromServicesMojo extends AbstractGeneratorMojo {
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         try {
-            ServiceMethodScanner scanner = new ServiceMethodScanner();
-            ServiceScanInputResolver.ScanInput input = scanInputResolver.resolve(
+            ResolvedExecutionPaths paths = resolveExecutionPaths();
+            logModuleContext(paths);
+            requireExplicitInputModuleForAggregatorScan(
+                    paths,
                     serviceScanPath,
                     serviceScanMode,
-                    projectBuildOutputDirectory,
-                    projectSourceDirectory
+                    "generate-from-services"
+            );
+
+            Path resolvedServiceScanPath = resolvePathInInputModule(serviceScanPath, paths);
+            Path resolvedClassesDirectory = paths.inputModuleDirectory().resolve("target/classes").normalize();
+            Path resolvedSourceDirectory = paths.inputModuleDirectory().resolve("src/main/java").normalize();
+
+            ServiceMethodScanner scanner = new ServiceMethodScanner();
+            ServiceScanInputResolver.ScanInput input = scanInputResolver.resolve(
+                    resolvedServiceScanPath == null ? null : resolvedServiceScanPath.toFile(),
+                    serviceScanMode,
+                    resolvedClassesDirectory.toFile(),
+                    resolvedSourceDirectory.toFile()
             );
             ServiceMethodScanner.ServiceScanReport report = analyze(scanner, input);
 
@@ -66,7 +80,8 @@ public class GenerateFromServicesMojo extends AbstractGeneratorMojo {
             int serviceCount = countServices(report);
 
             getLog().info("Service-driven generation analysis complete.");
-            getLog().info("Input path: " + input.path());
+            getLog().info("Analyzed module: " + displayPath(paths, paths.inputModuleDirectory()));
+            getLog().info("Input path: " + displayPath(paths, input.path()));
             getLog().info("Scan mode: " + input.mode());
             getLog().info("Services discovered: " + serviceCount);
             getLog().info("Mapped methods: " + report.methods().size());
@@ -128,8 +143,8 @@ public class GenerateFromServicesMojo extends AbstractGeneratorMojo {
             );
             GeneratorExecutionRequest request = new GeneratorExecutionRequest(
                     input.path(),
-                    generatorConfig == null ? null : generatorConfig.toPath(),
-                    outputDirectory.toPath(),
+                    paths.generatorConfig(),
+                    paths.outputDirectory(),
                     defaults()
             );
             GenerationExecutionResult result = engine.generateIncremental(request, overwriteChangedFiles, mergeSafe);
@@ -144,7 +159,10 @@ public class GenerateFromServicesMojo extends AbstractGeneratorMojo {
             getLog().info("Generated MCP server project for " + spec.mcpServerSpec().tools().size() + " tool(s)");
             getLog().info("Overwrite changed files: " + overwriteChangedFiles);
             getLog().info("Merge-safe mode: " + mergeSafe);
-            getLog().info("Output directory: " + outputDirectory);
+            if (paths.generatorConfig() != null) {
+                getLog().info("Generator config: " + displayPath(paths, paths.generatorConfig()));
+            }
+            getLog().info("Output directory: " + displayPath(paths, paths.outputDirectory()));
             logRegenerationSummary(result.report(), false);
         } catch (MojoFailureException e) {
             throw e;

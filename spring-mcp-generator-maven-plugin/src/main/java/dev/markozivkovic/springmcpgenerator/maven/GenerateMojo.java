@@ -16,12 +16,23 @@ public class GenerateMojo extends AbstractGeneratorMojo {
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         try {
-            GenerationExecutionResult result = engine().generateIncremental(request(), overwriteChangedFiles, mergeSafe);
+            ResolvedExecutionPaths paths = resolveExecutionPaths();
+            logModuleContext(paths);
+
+            GenerationExecutionResult result = engine().generateIncremental(
+                    request(paths),
+                    overwriteChangedFiles,
+                    mergeSafe
+            );
             GeneratorSpec spec = result.spec();
             getLog().info("Generated MCP server project for " + spec.mcpServerSpec().tools().size() + " tool(s)");
             getLog().info("Overwrite changed files: " + overwriteChangedFiles);
             getLog().info("Merge-safe mode: " + mergeSafe);
-            getLog().info("Output directory: " + outputDirectory);
+            getLog().info("OpenAPI input: " + displayPath(paths, paths.inputSpec()));
+            if (paths.generatorConfig() != null) {
+                getLog().info("Generator config: " + displayPath(paths, paths.generatorConfig()));
+            }
+            getLog().info("Output directory: " + displayPath(paths, paths.outputDirectory()));
             logRegenerationSummary(result.report(), false);
         } catch (GeneratorValidationException | IllegalArgumentException e) {
             throw new MojoFailureException(e.getMessage(), e);

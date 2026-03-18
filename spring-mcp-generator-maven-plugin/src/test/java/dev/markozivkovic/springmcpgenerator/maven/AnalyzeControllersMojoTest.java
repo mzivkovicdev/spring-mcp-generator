@@ -218,6 +218,57 @@ class AnalyzeControllersMojoTest {
         assertTrue(ex.getMessage().contains("Unsupported controller analysis export format"));
     }
 
+    @Test
+    void supportsModuleAwareControllerAnalysisInputAndReportOutput() throws Exception {
+        Path root = tempDir.resolve("reactor");
+        Path sourceModule = root.resolve("api-module");
+        Path reportModule = root.resolve("generated-module");
+        Path sourceRoot = sourceModule.resolve("src/main/java");
+        Path packageDir = sourceRoot.resolve("demo");
+        Files.createDirectories(packageDir);
+        Files.createDirectories(reportModule);
+        writeReactorPom(root, "api-module", "generated-module");
+
+        Files.writeString(packageDir.resolve("OrdersController.java"), """
+                package demo;
+
+                import org.springframework.web.bind.annotation.GetMapping;
+                import org.springframework.web.bind.annotation.RestController;
+
+                @RestController
+                public class OrdersController {
+
+                    @GetMapping("/orders")
+                    public String list() {
+                        return "ok";
+                    }
+                }
+                """);
+
+        AnalyzeControllersMojo mojo = new AnalyzeControllersMojo();
+        setField(mojo, "controllerScanPath", null);
+        setField(mojo, "controllerScanMode", "source");
+        setField(mojo, "writeControllerAnalysis", true);
+        setField(mojo, "controllerAnalysisOutputFile", new java.io.File("target/reports/controller-analysis.json"));
+        setField(mojo, "controllerAnalysisExportFormat", "json");
+        setField(mojo, "failOnUnsupported", true);
+        setField(mojo, "projectBuildOutputDirectory", root.resolve("target/classes").toFile());
+        setField(mojo, "projectSourceDirectory", root.resolve("src/main/java").toFile());
+        setField(mojo, "outputDirectory", null);
+        setField(mojo, "inputModule", "api-module");
+        setField(mojo, "outputModule", "generated-module");
+        setField(mojo, "executionRootDirectory", root.toFile());
+        setField(mojo, "projectBaseDirectory", root.toFile());
+        setField(mojo, "projectBuildDirectory", root.resolve("target").toFile());
+
+        mojo.execute();
+
+        Path report = reportModule.resolve("target/reports/controller-analysis.json");
+        assertTrue(Files.exists(report));
+        String content = Files.readString(report);
+        assertTrue(content.contains("\"analysisType\": \"controller\""));
+    }
+
     private AnalyzeControllersMojo configuredMojo(
             Path sourceRoot,
             Path reportPath,
@@ -331,5 +382,28 @@ class AnalyzeControllersMojoTest {
             }
         }
         throw new IllegalArgumentException("Field not found: " + fieldName + " on " + target.getClass().getName());
+    }
+
+    private void writeReactorPom(Path root, String... modules) throws Exception {
+        Files.createDirectories(root);
+        StringBuilder moduleXml = new StringBuilder();
+        for (String module : modules) {
+            moduleXml.append("        <module>").append(module).append("</module>").append(System.lineSeparator());
+        }
+
+        Files.writeString(root.resolve("pom.xml"), """
+                <project xmlns="http://maven.apache.org/POM/4.0.0"
+                         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+                    <modelVersion>4.0.0</modelVersion>
+                    <groupId>dev.markozivkovic</groupId>
+                    <artifactId>reactor</artifactId>
+                    <version>1.0.0</version>
+                    <packaging>pom</packaging>
+                    <modules>
+                """ + moduleXml + """
+                    </modules>
+                </project>
+                """);
     }
 }

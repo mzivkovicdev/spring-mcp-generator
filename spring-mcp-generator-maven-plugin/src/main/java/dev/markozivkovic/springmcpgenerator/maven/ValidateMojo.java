@@ -16,8 +16,15 @@ public class ValidateMojo extends AbstractGeneratorMojo {
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         try {
-            GeneratorSpec spec = engine().validate(request());
+            ResolvedExecutionPaths paths = resolveExecutionPaths();
+            logModuleContext(paths);
+
+            GeneratorSpec spec = engine().validate(request(paths));
             getLog().info("Validation successful.");
+            getLog().info("OpenAPI input: " + displayPath(paths, paths.inputSpec()));
+            if (paths.generatorConfig() != null) {
+                getLog().info("Generator config: " + displayPath(paths, paths.generatorConfig()));
+            }
             getLog().info("Project artifactId: " + spec.projectSpec().artifactId());
             getLog().info("Eligible tools: " + spec.mcpServerSpec().tools().size());
         } catch (GeneratorValidationException | IllegalArgumentException e) {

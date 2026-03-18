@@ -1,6 +1,7 @@
 package dev.markozivkovic.springmcpgenerator.maven;
 
 import java.io.File;
+import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -45,12 +46,25 @@ public class GenerateFromControllersMojo extends AbstractGeneratorMojo {
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         try {
-            SpringControllerScanner scanner = new SpringControllerScanner();
-            ControllerScanInputResolver.ScanInput input = scanInputResolver.resolve(
+            ResolvedExecutionPaths paths = resolveExecutionPaths();
+            logModuleContext(paths);
+            requireExplicitInputModuleForAggregatorScan(
+                    paths,
                     controllerScanPath,
                     controllerScanMode,
-                    projectBuildOutputDirectory,
-                    projectSourceDirectory
+                    "generate-from-controllers"
+            );
+
+            Path resolvedControllerScanPath = resolvePathInInputModule(controllerScanPath, paths);
+            Path resolvedClassesDirectory = paths.inputModuleDirectory().resolve("target/classes").normalize();
+            Path resolvedSourceDirectory = paths.inputModuleDirectory().resolve("src/main/java").normalize();
+
+            SpringControllerScanner scanner = new SpringControllerScanner();
+            ControllerScanInputResolver.ScanInput input = scanInputResolver.resolve(
+                    resolvedControllerScanPath == null ? null : resolvedControllerScanPath.toFile(),
+                    controllerScanMode,
+                    resolvedClassesDirectory.toFile(),
+                    resolvedSourceDirectory.toFile()
             );
             SpringControllerScanner.ControllerScanReport report = analyze(scanner, input);
 
@@ -59,7 +73,8 @@ public class GenerateFromControllersMojo extends AbstractGeneratorMojo {
             int controllerCount = countControllers(report);
 
             getLog().info("Controller-driven generation analysis complete.");
-            getLog().info("Input path: " + input.path());
+            getLog().info("Analyzed module: " + displayPath(paths, paths.inputModuleDirectory()));
+            getLog().info("Input path: " + displayPath(paths, input.path()));
             getLog().info("Scan mode: " + input.mode());
             getLog().info("Controllers discovered: " + controllerCount);
             getLog().info("Mapped operations: " + report.operations().size());
@@ -114,8 +129,8 @@ public class GenerateFromControllersMojo extends AbstractGeneratorMojo {
             );
             GeneratorExecutionRequest request = new GeneratorExecutionRequest(
                     input.path(),
-                    generatorConfig == null ? null : generatorConfig.toPath(),
-                    outputDirectory.toPath(),
+                    paths.generatorConfig(),
+                    paths.outputDirectory(),
                     defaults()
             );
             GenerationExecutionResult result = engine.generateIncremental(request, overwriteChangedFiles, mergeSafe);
@@ -130,7 +145,10 @@ public class GenerateFromControllersMojo extends AbstractGeneratorMojo {
             getLog().info("Generated MCP server project for " + spec.mcpServerSpec().tools().size() + " tool(s)");
             getLog().info("Overwrite changed files: " + overwriteChangedFiles);
             getLog().info("Merge-safe mode: " + mergeSafe);
-            getLog().info("Output directory: " + outputDirectory);
+            if (paths.generatorConfig() != null) {
+                getLog().info("Generator config: " + displayPath(paths, paths.generatorConfig()));
+            }
+            getLog().info("Output directory: " + displayPath(paths, paths.outputDirectory()));
             logRegenerationSummary(result.report(), false);
         } catch (MojoFailureException e) {
             throw e;
