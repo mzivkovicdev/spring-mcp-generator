@@ -261,8 +261,6 @@ class GenerateFromControllersMojoTest {
         setField(mojo, "controllerScanPath", null);
         setField(mojo, "controllerScanMode", "source");
         setField(mojo, "failOnUnsupported", true);
-        setField(mojo, "projectBuildOutputDirectory", root.resolve("target/classes").toFile());
-        setField(mojo, "projectSourceDirectory", root.resolve("src/main/java").toFile());
         setField(mojo, "outputDirectory", null);
         setField(mojo, "inputModule", "api-module");
         setField(mojo, "outputModule", "generated-module");
@@ -300,8 +298,6 @@ class GenerateFromControllersMojoTest {
         setField(mojo, "controllerScanPath", null);
         setField(mojo, "controllerScanMode", "auto");
         setField(mojo, "failOnUnsupported", true);
-        setField(mojo, "projectBuildOutputDirectory", root.resolve("target/classes").toFile());
-        setField(mojo, "projectSourceDirectory", root.resolve("src/main/java").toFile());
         setField(mojo, "outputDirectory", null);
         setField(mojo, "inputModule", null);
         setField(mojo, "outputModule", null);
@@ -332,8 +328,6 @@ class GenerateFromControllersMojoTest {
         setField(mojo, "controllerScanPath", sourceRoot.toFile());
         setField(mojo, "controllerScanMode", "source");
         setField(mojo, "failOnUnsupported", failOnUnsupported);
-        setField(mojo, "projectBuildOutputDirectory", tempDir.resolve("classes").toFile());
-        setField(mojo, "projectSourceDirectory", sourceRoot.toFile());
 
         setField(mojo, "outputDirectory", outputDirectory.toFile());
         setField(mojo, "generatedGroupId", "dev.markozivkovic");

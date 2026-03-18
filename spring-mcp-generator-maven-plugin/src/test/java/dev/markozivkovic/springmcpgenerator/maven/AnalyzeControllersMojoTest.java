@@ -252,8 +252,6 @@ class AnalyzeControllersMojoTest {
         setField(mojo, "controllerAnalysisOutputFile", new java.io.File("target/reports/controller-analysis.json"));
         setField(mojo, "controllerAnalysisExportFormat", "json");
         setField(mojo, "failOnUnsupported", true);
-        setField(mojo, "projectBuildOutputDirectory", root.resolve("target/classes").toFile());
-        setField(mojo, "projectSourceDirectory", root.resolve("src/main/java").toFile());
         setField(mojo, "outputDirectory", null);
         setField(mojo, "inputModule", "api-module");
         setField(mojo, "outputModule", "generated-module");
@@ -282,8 +280,6 @@ class AnalyzeControllersMojoTest {
         setField(mojo, "writeControllerAnalysis", true);
         setField(mojo, "controllerAnalysisOutputFile", reportPath.toFile());
         setField(mojo, "failOnUnsupported", failOnUnsupported);
-        setField(mojo, "projectBuildOutputDirectory", tempDir.resolve("classes").toFile());
-        setField(mojo, "projectSourceDirectory", sourceRoot.toFile());
 
         // Keep defaults for unrelated OpenAPI generation parameters.
         setField(mojo, "outputDirectory", tempDir.resolve("generated").toFile());

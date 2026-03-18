@@ -246,8 +246,6 @@ class AnalyzeServicesMojoTest {
         setField(mojo, "serviceAnalysisOutputFile", new java.io.File("target/reports/service-analysis.json"));
         setField(mojo, "serviceAnalysisExportFormat", "json");
         setField(mojo, "failOnUnsupported", true);
-        setField(mojo, "projectBuildOutputDirectory", root.resolve("target/classes").toFile());
-        setField(mojo, "projectSourceDirectory", root.resolve("src/main/java").toFile());
         setField(mojo, "outputDirectory", null);
         setField(mojo, "inputModule", "service-module");
         setField(mojo, "outputModule", "generated-module");
@@ -276,8 +274,6 @@ class AnalyzeServicesMojoTest {
         setField(mojo, "writeServiceAnalysis", true);
         setField(mojo, "serviceAnalysisOutputFile", reportPath.toFile());
         setField(mojo, "failOnUnsupported", failOnUnsupported);
-        setField(mojo, "projectBuildOutputDirectory", tempDir.resolve("classes").toFile());
-        setField(mojo, "projectSourceDirectory", sourceRoot.toFile());
 
         // Keep defaults for unrelated OpenAPI generation parameters.
         setField(mojo, "outputDirectory", tempDir.resolve("generated").toFile());

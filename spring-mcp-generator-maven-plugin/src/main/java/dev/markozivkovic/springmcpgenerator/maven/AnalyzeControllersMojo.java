@@ -3,19 +3,12 @@ package dev.markozivkovic.springmcpgenerator.maven;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Comparator;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
-import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
-import dev.markozivkovic.springmcpgenerator.core.model.OutputSchema;
 import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringControllerScanner;
 
 /**
@@ -43,12 +36,6 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
 
     @Parameter(property = "springMcp.failOnUnsupported", defaultValue = "true")
     private boolean failOnUnsupported;
-
-    @Parameter(defaultValue = "${project.build.outputDirectory}", readonly = true)
-    private File projectBuildOutputDirectory;
-
-    @Parameter(defaultValue = "${project.basedir}/src/main/java", readonly = true)
-    private File projectSourceDirectory;
 
     /**
      * Executes Spring MVC controller analysis, writes optional JSON report, and enforces fail-on-unsupported policy.
@@ -80,56 +67,25 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
                     controllerAnalysisExportFormat,
                     "controller analysis"
             );
-
-            long supportedCount = report.operations().stream().filter(SpringControllerScanner.ControllerMethodAnalysis::supported).count();
-            long unsupportedCount = report.operations().size() - supportedCount;
-            int controllerCount = countControllers(report);
+            ControllerAnalysisLogSupport.Summary summary = ControllerAnalysisLogSupport.summarize(report);
 
             getLog().info("Controller analysis complete.");
             getLog().info("Analyzed module: " + displayPath(paths, paths.inputModuleDirectory()));
             getLog().info("Input path: " + displayPath(paths, input.path()));
             getLog().info("Scan mode: " + input.mode());
-            getLog().info("Controllers discovered: " + controllerCount);
-            getLog().info("Mapped operations: " + report.operations().size());
-            getLog().info("Supported operations: " + supportedCount);
-            getLog().info("Unsupported operations: " + unsupportedCount);
-
-            report.operations().stream()
-                    .sorted((left, right) -> {
-                        int byController = left.controllerClass().compareTo(right.controllerClass());
-                        if (byController != 0) {
-                            return byController;
-                        }
-                        return left.methodSignature().compareTo(right.methodSignature());
-                    })
-                    .forEach(operation -> {
-                        String methodName = methodName(operation.methodSignature());
-                        if (operation.supported()) {
-                            String parameterSummary = formatNonBodyParameters(operation.inputFields());
-                            String requestBodySummary = formatRequestBody(operation.inputFields());
-                            String responseSummary = formatResponse(operation.outputSchema());
-                            getLog().info(" [SUPPORTED] " + operation.controllerClass() + "#" + methodName
-                                    + " | " + operation.httpMethod() + " " + operation.path()
-                                    + " | tool=" + operation.toolName() + " (" + operation.operationId() + ")"
-                                    + " | params: " + parameterSummary
-                                    + " | requestBody: " + requestBodySummary
-                                    + " | response: " + responseSummary);
-                        } else {
-                            String endpoint = operation.httpMethod() == null || operation.path() == null
-                                    ? "endpoint=unknown"
-                                    : "endpoint=" + operation.httpMethod() + " " + operation.path();
-                            getLog().warn(" [UNSUPPORTED] " + operation.controllerClass() + "#" + methodName
-                                    + " | " + endpoint + " | reason: " + operation.detail());
-                        }
-                    });
+            getLog().info("Controllers discovered: " + summary.controllerCount());
+            getLog().info("Mapped operations: " + summary.operationsCount());
+            getLog().info("Supported operations: " + summary.supportedCount());
+            getLog().info("Unsupported operations: " + summary.unsupportedCount());
+            ControllerAnalysisLogSupport.logOperations(getLog(), report);
 
             if (writeControllerAnalysis) {
-                writeReport(report, input, controllerCount, exportFormat, resolvedAnalysisOutputPath, paths);
+                writeReport(report, input, summary.controllerCount(), exportFormat, resolvedAnalysisOutputPath, paths);
             }
 
-            if (unsupportedCount > 0 && failOnUnsupported) {
+            if (summary.unsupportedCount() > 0 && failOnUnsupported) {
                 throw new MojoFailureException("Controller analysis found unsupported patterns ("
-                        + unsupportedCount + "). Re-run with -DspringMcp.failOnUnsupported=false to continue.");
+                        + summary.unsupportedCount() + "). Re-run with -DspringMcp.failOnUnsupported=false to continue.");
             }
 
             if (report.operations().isEmpty()) {
@@ -179,107 +135,6 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
         } catch (Exception e) {
             throw new MojoExecutionException("Failed writing controller analysis report to " + outputPath, e);
         }
-    }
-
-    /**
-     * Counts distinct controller classes represented in the analysis report.
-     *
-     * @param report controller analysis report
-     * @return number of unique controller class names
-     */
-    private int countControllers(SpringControllerScanner.ControllerScanReport report) {
-        Set<String> controllers = new LinkedHashSet<>();
-        for (SpringControllerScanner.ControllerMethodAnalysis operation : report.operations()) {
-            controllers.add(operation.controllerClass());
-        }
-        return controllers.size();
-    }
-
-    /**
-     * Extracts method name from method signature text.
-     *
-     * @param signature method signature, for example {@code demo.OrdersController.list(java.lang.String)}
-     * @return extracted method name, or original signature when parsing fails
-     */
-    private String methodName(String signature) {
-        int nameEnd = signature.indexOf('(');
-        if (nameEnd < 0) {
-            return signature;
-        }
-        int methodStart = signature.lastIndexOf('.', nameEnd);
-        if (methodStart < 0) {
-            return signature;
-        }
-        return signature.substring(methodStart + 1, nameEnd);
-    }
-
-    /**
-     * Formats canonical input fields into a readable one-line parameter summary.
-     *
-     * @param inputFields canonical input fields mapped from controller method parameters
-     * @return comma-separated parameter summary or {@code none} when there are no parameters
-     */
-    private String formatNonBodyParameters(List<SchemaField> inputFields) {
-        if (inputFields == null || inputFields.isEmpty()) {
-            return "none";
-        }
-        return inputFields.stream()
-                .filter(field -> !"requestBody".equals(field.source()))
-                .sorted(Comparator
-                        .comparing((SchemaField field) -> sourceSortOrder(field.source()))
-                        .thenComparing(SchemaField::name))
-                .map(field -> field.name() + ":" + field.type()
-                        + "(" + (field.required() ? "required" : "optional") + ")")
-                .collect(Collectors.collectingAndThen(Collectors.joining(", "),
-                        value -> value.isBlank() ? "none" : value));
-    }
-
-    /**
-     * Formats request body fields from canonical input fields into a one-line summary.
-     *
-     * @param inputFields canonical input fields mapped from controller method parameters
-     * @return comma-separated request body field summary or {@code none} when no request body is present
-     */
-    private String formatRequestBody(List<SchemaField> inputFields) {
-        if (inputFields == null || inputFields.isEmpty()) {
-            return "none";
-        }
-        return inputFields.stream()
-                .filter(field -> "requestBody".equals(field.source()))
-                .sorted(Comparator.comparing(SchemaField::name))
-                .map(field -> field.name() + ":" + field.type()
-                        + "(" + (field.required() ? "required" : "optional") + ")")
-                .collect(Collectors.collectingAndThen(Collectors.joining(", "),
-                        value -> value.isBlank() ? "none" : value));
-    }
-
-    private String formatResponse(OutputSchema outputSchema) {
-        if (outputSchema == null) {
-            return "unknown";
-        }
-        if ("none".equals(outputSchema.schemaType())) {
-            return "void";
-        }
-        if (outputSchema.fields().isEmpty()) {
-            return outputSchema.schemaType();
-        }
-        String summary = outputSchema.fields().stream()
-                .map(field -> field.name() + ":" + field.type())
-                .limit(3)
-                .collect(Collectors.joining(", "));
-        if (outputSchema.fields().size() > 3) {
-            summary = summary + ", ...";
-        }
-        return outputSchema.schemaType() + " {" + summary + "}";
-    }
-
-    private int sourceSortOrder(String source) {
-        return switch (source) {
-            case "path" -> 0;
-            case "query" -> 1;
-            case "header" -> 2;
-            default -> 9;
-        };
     }
 
     /**
