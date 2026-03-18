@@ -253,6 +253,9 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
         final List<InputFieldTemplateModel> inputFields = tool.inputSchema().fields().stream()
                 .map(this::toInputFieldTemplateModel)
                 .toList();
+        final List<OutputFieldTemplateModel> outputFields = tool.outputSchema().fields().stream()
+                .map(this::toOutputFieldTemplateModel)
+                .toList();
 
         final List<ClientParameterTemplateModel> pathFields = new ArrayList<>();
         final List<ClientParameterTemplateModel> queryFields = new ArrayList<>();
@@ -299,7 +302,8 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
                 tool.exposurePolicy().exposed(), tool.exposurePolicy().level(), tool.tags(),
                 tool.authRequired(), tool.auditPolicy().enabled(),
                 tool.auditPolicy().maskFields(), tool.rateLimitPolicy().requestsPerMinute(),
-                tool.operationId(), clientMethodName, responseNoContent, inputFields,
+                tool.operationId(), clientMethodName, responseNoContent, tool.outputSchema().schemaType(), inputFields,
+                outputFields,
                 List.copyOf(pathFields), List.copyOf(queryFields), List.copyOf(bodyFields)
         );
     }
@@ -313,6 +317,17 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
     private InputFieldTemplateModel toInputFieldTemplateModel(final SchemaField field) {
         
         return new InputFieldTemplateModel(
+                field.name(),
+                field.type(),
+                field.source(),
+                field.required(),
+                field.itemType(),
+                field.schemaRef()
+        );
+    }
+
+    private OutputFieldTemplateModel toOutputFieldTemplateModel(final SchemaField field) {
+        return new OutputFieldTemplateModel(
                 field.name(),
                 field.type(),
                 field.source(),
@@ -451,7 +466,9 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
             String operationId,
             String clientMethodName,
             boolean responseNoContent,
+            String outputSchemaType,
             List<InputFieldTemplateModel> inputFields,
+            List<OutputFieldTemplateModel> outputFields,
             List<ClientParameterTemplateModel> pathFields,
             List<ClientParameterTemplateModel> queryFields,
             List<ClientBodyFieldTemplateModel> bodyFields
@@ -459,6 +476,16 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
     }
 
     public record InputFieldTemplateModel(
+            String name,
+            String type,
+            String source,
+            boolean required,
+            String itemType,
+            String schemaRef
+    ) {
+    }
+
+    public record OutputFieldTemplateModel(
             String name,
             String type,
             String source,

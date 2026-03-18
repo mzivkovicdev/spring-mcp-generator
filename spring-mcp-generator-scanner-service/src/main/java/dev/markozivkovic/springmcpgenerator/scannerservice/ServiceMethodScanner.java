@@ -600,12 +600,242 @@ public class ServiceMethodScanner {
     private OutputSchema mapOutputSchema(Method method, Class<?> serviceClass) {
         Type returnType = method.getGenericReturnType();
         String schemaType = toOutputSchemaType(returnType, context(serviceClass, method, "return type"), serviceClass, method);
+        List<SchemaField> outputFields = mapOutputFields(returnType, serviceClass, method);
 
         if ("none".equals(schemaType)) {
-            return new OutputSchema("", "none", "Derived from " + returnType.getTypeName());
+            return new OutputSchema("", "none", "Derived from " + returnType.getTypeName(), outputFields);
         }
 
-        return new OutputSchema("application/json", schemaType, "Derived from " + returnType.getTypeName());
+        return new OutputSchema("application/json", schemaType, "Derived from " + returnType.getTypeName(), outputFields);
+    }
+
+    private List<SchemaField> mapOutputFields(Type returnType, Class<?> serviceClass, Method method) {
+        String schemaType = toOutputSchemaType(returnType, context(serviceClass, method, "return type"), serviceClass, method);
+        if ("none".equals(schemaType)
+                || "string".equals(schemaType)
+                || "integer".equals(schemaType)
+                || "number".equals(schemaType)
+                || "boolean".equals(schemaType)) {
+            return List.of();
+        }
+
+        List<SchemaField> fields = new ArrayList<>();
+        collectOutputFields(returnType, "", false, fields, new LinkedHashSet<>(), serviceClass, method);
+        fields.sort(Comparator.comparing(SchemaField::name));
+        return List.copyOf(fields);
+    }
+
+    private void collectOutputFields(
+            Type type,
+            String prefix,
+            boolean required,
+            List<SchemaField> output,
+            Set<Class<?>> visited,
+            Class<?> serviceClass,
+            Method method
+    ) {
+        if (type instanceof TypeVariable<?> || type instanceof WildcardType || type instanceof GenericArrayType) {
+            return;
+        }
+
+        if (type instanceof ParameterizedType parameterizedType) {
+            Type raw = parameterizedType.getRawType();
+            if (!(raw instanceof Class<?> rawClass)) {
+                return;
+            }
+
+            if (Optional.class.isAssignableFrom(rawClass)) {
+                collectOutputFields(
+                        parameterizedType.getActualTypeArguments()[0],
+                        prefix,
+                        false,
+                        output,
+                        visited,
+                        serviceClass,
+                        method
+                );
+                return;
+            }
+
+            if (List.class.isAssignableFrom(rawClass)) {
+                Type itemType = parameterizedType.getActualTypeArguments()[0];
+                String itemSchemaType = toOutputSchemaType(itemType, context(serviceClass, method, "return list item"), serviceClass, method);
+                if ("object".equals(itemSchemaType)) {
+                    String itemPrefix = prefix.isBlank() ? "item" : prefix + ".item";
+                    collectOutputFields(itemType, itemPrefix, required, output, visited, serviceClass, method);
+                }
+                return;
+            }
+
+            if (Map.class.isAssignableFrom(rawClass)) {
+                return;
+            }
+
+            return;
+        }
+
+        if (!(type instanceof Class<?> clazz)) {
+            return;
+        }
+        if (Void.TYPE.equals(clazz) || Void.class.equals(clazz)) {
+            return;
+        }
+
+        String primitive = tryPrimitiveSchemaType(clazz);
+        if (primitive != null) {
+            if (!prefix.isBlank()) {
+                output.add(new SchemaField(prefix, primitive, required, "", "responseBody"));
+            }
+            return;
+        }
+
+        if (clazz.isArray()) {
+            String itemType = toArrayItemType(clazz.getComponentType(), context(serviceClass, method, "return array item"), serviceClass, method);
+            if (!prefix.isBlank()) {
+                output.add(new SchemaField(prefix, "array<" + itemType + ">", required, "", "responseBody", itemType, ""));
+            }
+            if ("object".equals(itemType)) {
+                String itemPrefix = prefix.isBlank() ? "item" : prefix + ".item";
+                collectOutputFields(clazz.getComponentType(), itemPrefix, required, output, visited, serviceClass, method);
+            }
+            return;
+        }
+
+        if (Map.class.isAssignableFrom(clazz) || List.class.isAssignableFrom(clazz) || clazz.getName().startsWith("java.")) {
+            if (!prefix.isBlank()) {
+                String typeName = Map.class.isAssignableFrom(clazz) ? "object" : "array<object>";
+                output.add(new SchemaField(prefix, typeName, required, "", "responseBody"));
+            }
+            return;
+        }
+
+        flattenOutputObjectType(clazz, prefix, required, output, visited, serviceClass, method);
+    }
+
+    private void flattenOutputObjectType(
+            Class<?> objectClass,
+            String prefix,
+            boolean required,
+            List<SchemaField> output,
+            Set<Class<?>> visited,
+            Class<?> serviceClass,
+            Method method
+    ) {
+        if (!visited.add(objectClass)) {
+            throw unsupported(serviceClass, method, "Cyclic response type detected: " + objectClass.getName());
+        }
+
+        List<Field> declaredFields = Arrays.stream(objectClass.getDeclaredFields())
+                .filter(field -> !Modifier.isStatic(field.getModifiers()))
+                .filter(field -> !field.isSynthetic())
+                .sorted(Comparator.comparing(Field::getName))
+                .toList();
+
+        for (Field field : declaredFields) {
+            String fieldName = prefix.isBlank() ? field.getName() : prefix + "." + field.getName();
+            Type fieldType = field.getGenericType();
+
+            if (fieldType instanceof TypeVariable<?> || fieldType instanceof WildcardType || fieldType instanceof GenericArrayType) {
+                continue;
+            }
+
+            if (fieldType instanceof ParameterizedType parameterizedType) {
+                Type raw = parameterizedType.getRawType();
+                if (!(raw instanceof Class<?> rawClass)) {
+                    continue;
+                }
+
+                if (Optional.class.isAssignableFrom(rawClass)) {
+                    collectOutputFields(
+                            parameterizedType.getActualTypeArguments()[0],
+                            fieldName,
+                            false,
+                            output,
+                            visited,
+                            serviceClass,
+                            method
+                    );
+                    continue;
+                }
+
+                if (List.class.isAssignableFrom(rawClass)) {
+                    String itemType = toArrayItemType(
+                            parameterizedType.getActualTypeArguments()[0],
+                            context(serviceClass, method, "response field '" + fieldName + "' list item"),
+                            serviceClass,
+                            method
+                    );
+                    output.add(new SchemaField(fieldName, "array<" + itemType + ">", required, "", "responseBody", itemType, ""));
+                    if ("object".equals(itemType)) {
+                        collectOutputFields(
+                                parameterizedType.getActualTypeArguments()[0],
+                                fieldName + ".item",
+                                required,
+                                output,
+                                visited,
+                                serviceClass,
+                                method
+                        );
+                    }
+                    continue;
+                }
+
+                if (Map.class.isAssignableFrom(rawClass)) {
+                    output.add(new SchemaField(fieldName, "object", required, "", "responseBody"));
+                    continue;
+                }
+                continue;
+            }
+
+            if (!(fieldType instanceof Class<?> fieldClass)) {
+                continue;
+            }
+
+            String primitive = tryPrimitiveSchemaType(fieldClass);
+            if (primitive != null) {
+                output.add(new SchemaField(fieldName, primitive, required, "", "responseBody"));
+                continue;
+            }
+
+            if (fieldClass.isArray()) {
+                String itemType = toArrayItemType(
+                        fieldClass.getComponentType(),
+                        context(serviceClass, method, "response field '" + fieldName + "' array item"),
+                        serviceClass,
+                        method
+                );
+                output.add(new SchemaField(fieldName, "array<" + itemType + ">", required, "", "responseBody", itemType, ""));
+                if ("object".equals(itemType)) {
+                    collectOutputFields(
+                            fieldClass.getComponentType(),
+                            fieldName + ".item",
+                            required,
+                            output,
+                            visited,
+                            serviceClass,
+                            method
+                    );
+                }
+                continue;
+            }
+
+            if (Map.class.isAssignableFrom(fieldClass)) {
+                output.add(new SchemaField(fieldName, "object", required, "", "responseBody"));
+                continue;
+            }
+            if (List.class.isAssignableFrom(fieldClass)) {
+                output.add(new SchemaField(fieldName, "array<object>", required, "", "responseBody", "object", ""));
+                continue;
+            }
+            if (fieldClass.getName().startsWith("java.")) {
+                output.add(new SchemaField(fieldName, "object", required, "", "responseBody"));
+                continue;
+            }
+
+            flattenOutputObjectType(fieldClass, fieldName, required, output, visited, serviceClass, method);
+        }
+
+        visited.remove(objectClass);
     }
 
     private String toOutputSchemaType(Type type, String context, Class<?> serviceClass, Method method) {

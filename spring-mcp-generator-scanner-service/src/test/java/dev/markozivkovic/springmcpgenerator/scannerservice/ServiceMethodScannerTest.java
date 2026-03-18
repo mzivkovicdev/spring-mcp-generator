@@ -58,6 +58,8 @@ class ServiceMethodScannerTest {
         assertTrue(createOrder.inputSchema().fields().stream()
                 .anyMatch(field -> field.type().equals("string") && !field.required()));
         assertEquals("object", createOrder.outputSchema().schemaType());
+        assertTrue(createOrder.outputSchema().fields().stream().anyMatch(field -> field.name().equals("id")));
+        assertTrue(createOrder.outputSchema().fields().stream().anyMatch(field -> "responseBody".equals(field.source())));
 
         ToolDefinition archive = byOperation.get("OrdersService.archiveOrder");
         assertEquals("none", archive.outputSchema().schemaType());
@@ -186,6 +188,23 @@ class ServiceMethodScannerTest {
         assertEquals("BillingService.charge", spec.mcpServerSpec().tools().get(0).operationId());
     }
 
+    @Test
+    void mapsNestedAndCollectionReturnTypesIntoOutputFields() {
+        ServiceMethodScanner scanner = new ServiceMethodScanner();
+
+        List<ToolDefinition> tools = scanner.scanServiceClasses(List.of(RichOutputService.class));
+        assertEquals(1, tools.size());
+
+        ToolDefinition tool = tools.get(0);
+        assertEquals("object", tool.outputSchema().schemaType());
+        Map<String, SchemaField> outputFields = tool.outputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+        assertTrue(outputFields.containsKey("profile.nickname"));
+        assertTrue(outputFields.containsKey("events"));
+        assertEquals("array<object>", outputFields.get("events").type());
+        assertTrue(outputFields.containsKey("events.item.code"));
+    }
+
     private GeneratorProjectSpec defaults() {
         return new GeneratorProjectSpec(
                 "dev.markozivkovic",
@@ -275,6 +294,15 @@ class ServiceMethodScannerTest {
         }
     }
 
+    @Service
+    static class RichOutputService {
+
+        @McpTool
+        public RichOrderResponse read(String id) {
+            return new RichOrderResponse();
+        }
+    }
+
     static class CreateOrderRequest {
         String customerId;
         Metadata metadata;
@@ -286,5 +314,19 @@ class ServiceMethodScannerTest {
 
     static class OrderResponse {
         String id;
+    }
+
+    static class RichOrderResponse {
+        String id;
+        Profile profile;
+        List<AuditEvent> events;
+    }
+
+    static class Profile {
+        String nickname;
+    }
+
+    static class AuditEvent {
+        String code;
     }
 }

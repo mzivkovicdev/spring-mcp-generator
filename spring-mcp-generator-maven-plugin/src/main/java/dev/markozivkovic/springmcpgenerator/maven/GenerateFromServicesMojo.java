@@ -222,6 +222,17 @@ public class GenerateFromServicesMojo extends AbstractGeneratorMojo {
         if ("none".equals(outputSchema.schemaType())) {
             return "void";
         }
-        return outputSchema.schemaType();
+        String base = outputSchema.schemaType();
+        if (outputSchema.fields().isEmpty()) {
+            return base;
+        }
+        String summary = outputSchema.fields().stream()
+                .map(field -> field.name() + ":" + field.type())
+                .limit(3)
+                .collect(Collectors.joining(", "));
+        if (outputSchema.fields().size() > 3) {
+            summary = summary + ", ...";
+        }
+        return base + " {" + summary + "}";
     }
 }

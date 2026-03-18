@@ -482,9 +482,178 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
                             : resolveSchemaType(schema,
                             "response schema in operation " + operation.getOperationId(), true, true, componentSchemas);
                     String description = safe(schema == null ? entry.getValue().getDescription() : schema.getDescription());
-                    return new OutputSchema(contentType, schemaType, description);
+                    List<SchemaField> outputFields = buildOutputFields(
+                            operation.getOperationId(),
+                            schemaType,
+                            schema,
+                            componentSchemas
+                    );
+                    return new OutputSchema(contentType, schemaType, description, outputFields);
                 })
                 .orElseGet(() -> new OutputSchema("application/json", "object", "No successful response schema declared"));
+    }
+
+    private List<SchemaField> buildOutputFields(
+            String operationId,
+            String schemaType,
+            Schema<?> schema,
+            Map<String, Schema<?>> componentSchemas
+    ) {
+        if (schema == null || schemaType == null || schemaType.isBlank()) {
+            return List.of();
+        }
+        if ("none".equals(schemaType)) {
+            return List.of();
+        }
+        if ("object".equals(schemaType)) {
+            List<SchemaField> fields = new ArrayList<>();
+            flattenResponseObjectSchema(
+                    operationId,
+                    "",
+                    schema,
+                    true,
+                    fields,
+                    new LinkedHashSet<>(),
+                    componentSchemas
+            );
+            fields.sort(Comparator.comparing(SchemaField::name));
+            return List.copyOf(fields);
+        }
+        if ("array<object>".equals(schemaType)) {
+            Schema<?> resolvedSchema = resolveSchemaReferenceSchema(
+                    schema,
+                    componentSchemas,
+                    "response schema in operation " + operationId
+            );
+            Schema<?> items = resolvedSchema.getItems();
+            if (items == null) {
+                return List.of();
+            }
+
+            String itemType = resolveSchemaType(
+                    items,
+                    "response schema item in operation " + operationId,
+                    true,
+                    true,
+                    componentSchemas
+            );
+            if (!"object".equals(itemType)) {
+                return List.of();
+            }
+
+            List<SchemaField> fields = new ArrayList<>();
+            flattenResponseObjectSchema(
+                    operationId,
+                    "item",
+                    items,
+                    true,
+                    fields,
+                    new LinkedHashSet<>(),
+                    componentSchemas
+            );
+            fields.sort(Comparator.comparing(SchemaField::name));
+            return List.copyOf(fields);
+        }
+        return List.of();
+    }
+
+    private void flattenResponseObjectSchema(
+            String operationId,
+            String prefix,
+            Schema<?> schema,
+            boolean parentRequired,
+            List<SchemaField> fields,
+            Set<String> usedNames,
+            Map<String, Schema<?>> componentSchemas
+    ) {
+        if (schema == null) {
+            return;
+        }
+
+        Schema<?> resolvedSchema = resolveSchemaReferenceSchema(
+                schema,
+                componentSchemas,
+                "response schema field '" + (prefix.isBlank() ? "$" : prefix) + "' in operation " + operationId
+        );
+        validateUnsupportedSchemaCompositions(
+                resolvedSchema,
+                "response schema field '" + (prefix.isBlank() ? "$" : prefix) + "' in operation " + operationId
+        );
+
+        Map<String, Schema<?>> properties = extractProperties(resolvedSchema);
+        if (properties.isEmpty()) {
+            return;
+        }
+
+        Set<String> requiredChildren = new HashSet<>(
+                resolvedSchema.getRequired() == null ? List.of() : resolvedSchema.getRequired()
+        );
+
+        for (Map.Entry<String, Schema<?>> entry : properties.entrySet()) {
+            String propertyName = entry.getKey();
+            Schema<?> propertySchema = entry.getValue();
+            String fieldName = prefix.isBlank() ? propertyName : prefix + "." + propertyName;
+            boolean required = parentRequired
+                    && requiredChildren.contains(propertyName)
+                    && !Boolean.TRUE.equals(propertySchema.getNullable());
+
+            String propertyType = resolveSchemaType(
+                    propertySchema,
+                    "response schema field '" + fieldName + "' in operation " + operationId,
+                    true,
+                    true,
+                    componentSchemas
+            );
+
+            if ("object".equals(propertyType)) {
+                flattenResponseObjectSchema(
+                        operationId,
+                        fieldName,
+                        propertySchema,
+                        required,
+                        fields,
+                        usedNames,
+                        componentSchemas
+                );
+                continue;
+            }
+            if ("array<object>".equals(propertyType)) {
+                Schema<?> resolvedPropertySchema = resolveSchemaReferenceSchema(
+                        propertySchema,
+                        componentSchemas,
+                        "response schema field '" + fieldName + "' in operation " + operationId
+                );
+                Schema<?> items = resolvedPropertySchema.getItems();
+                if (items != null) {
+                    flattenResponseObjectSchema(
+                            operationId,
+                            fieldName + ".item",
+                            items,
+                            required,
+                            fields,
+                            usedNames,
+                            componentSchemas
+                    );
+                }
+            }
+
+            if (!usedNames.add(fieldName)) {
+                throw new GeneratorValidationException("Duplicate output field name for operationId "
+                        + operationId + ": " + fieldName);
+            }
+
+            String itemType = extractArrayItemType(propertyType);
+            String schemaRef = resolveSchemaRefName(propertySchema, propertyType);
+            fields.add(new SchemaField(
+                    fieldName,
+                    propertyType,
+                    required,
+                    safe(propertySchema.getDescription()),
+                    "responseBody",
+                    itemType,
+                    schemaRef
+            ));
+        }
     }
 
     private Map.Entry<String, MediaType> pickJsonMediaType(Content content, String operationId) {

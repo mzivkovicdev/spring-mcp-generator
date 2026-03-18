@@ -51,6 +51,14 @@ public class ${tool.className} implements ToolHandler {
         // - ${field.name} (${field.type}, source=${field.source}, required=${field.required?c}<#if field.itemType?has_content>, itemType=${field.itemType}</#if><#if field.schemaRef?has_content>, schemaRef=${field.schemaRef}</#if>)
 </#list>
 </#if>
+        // Output schema inferred from canonical mapping: ${tool.outputSchemaType}
+<#if tool.outputFields?size == 0>
+        // - no explicit output fields mapped
+<#else>
+<#list tool.outputFields as field>
+        // - ${field.name} (${field.type}, source=${field.source}, required=${field.required?c}<#if field.itemType?has_content>, itemType=${field.itemType}</#if><#if field.schemaRef?has_content>, schemaRef=${field.schemaRef}</#if>)
+</#list>
+</#if>
         try {
             Map<String, Object> output = upstreamApiClient.invoke("${tool.operationId?j_string}", input);
             governance.onInvocationSuccess(registration, input, output);

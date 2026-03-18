@@ -94,6 +94,61 @@ class GenerateFromControllersMojoTest {
     }
 
     @Test
+    void generatesProjectFromPatchControllerMappings() throws Exception {
+        Path sourceRoot = tempDir.resolve("src-patch");
+        Path packageDir = sourceRoot.resolve("demo");
+        Files.createDirectories(packageDir);
+
+        Files.writeString(packageDir.resolve("OrdersPatchController.java"), """
+                package demo;
+
+                import org.springframework.web.bind.annotation.PatchMapping;
+                import org.springframework.web.bind.annotation.PathVariable;
+                import org.springframework.web.bind.annotation.RequestBody;
+                import org.springframework.web.bind.annotation.RequestMapping;
+                import org.springframework.web.bind.annotation.RestController;
+
+                @RestController
+                @RequestMapping("/orders")
+                public class OrdersPatchController {
+
+                    @PatchMapping("/{id}")
+                    public PatchResult patch(
+                            @PathVariable("id") String id,
+                            @RequestBody PatchRequest request
+                    ) {
+                        return new PatchResult();
+                    }
+                }
+
+                class PatchRequest {
+                    Changes changes;
+                }
+
+                class Changes {
+                    String status;
+                }
+
+                class PatchResult {
+                    String id;
+                }
+                """);
+
+        Path output = tempDir.resolve("generated-patch");
+        CapturingLog log = new CapturingLog();
+        GenerateFromControllersMojo mojo = configuredMojo(sourceRoot, output, true, log);
+        mojo.execute();
+
+        assertTrue(Files.exists(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/tools/OrdersPatchControllerPatchToolHandler.java")));
+        assertTrue(log.infoLines.stream().anyMatch(line ->
+                line.contains("[SUPPORTED] demo.OrdersPatchController#patch")
+                        && line.contains("PATCH /orders/{id}")));
+        assertTrue(log.infoLines.stream().anyMatch(line ->
+                line.contains("[GENERATED] PATCH /orders/{id} -> orders_patch_controller_patch (OrdersPatchController.patch)")));
+    }
+
+    @Test
     void failsWhenUnsupportedControllersFoundAndFailOnUnsupportedEnabled() throws Exception {
         Path sourceRoot = tempDir.resolve("src");
         Path packageDir = sourceRoot.resolve("demo");

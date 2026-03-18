@@ -249,6 +249,56 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(ex.getMessage().contains("Supported in this iteration: path, query, requestBody, argument"));
     }
 
+    @Test
+    void includesStructuredOutputFieldCommentsWhenOutputSchemaProvidesFields() throws Exception {
+        SpringBootMcpProjectGenerator generator = new SpringBootMcpProjectGenerator();
+
+        ToolDefinition tool = new ToolDefinition(
+                "patchOrder",
+                "patch_order",
+                "Patch order",
+                "PATCH",
+                "/orders/{id}",
+                true,
+                List.of("orders"),
+                new InputSchema(List.of(
+                        new SchemaField("path.id", "string", true, "", "path"),
+                        new SchemaField("changes.status", "string", false, "", "requestBody")
+                )),
+                new OutputSchema(
+                        "application/json",
+                        "object",
+                        "patched",
+                        List.of(
+                                new SchemaField("id", "string", true, "", "responseBody"),
+                                new SchemaField("profile.nickname", "string", false, "", "responseBody"),
+                                new SchemaField("events", "array<object>", false, "", "responseBody", "object", ""),
+                                new SchemaField("events.item.code", "string", false, "", "responseBody")
+                        )
+                ),
+                new ExposurePolicy(true, "public"),
+                new SecurityPolicy(false),
+                new AuditPolicy(false, List.of()),
+                new RateLimitPolicy(null)
+        );
+
+        GeneratorSpec spec = specWithSingleTool(tool);
+        generator.generate(spec, tempDir);
+
+        Path handler = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/tools/PatchOrderToolHandler.java");
+        Path client = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/client/UpstreamApiClient.java");
+        String content = Files.readString(handler);
+        String clientContent = Files.readString(client);
+
+        assertTrue(content.contains("Output schema inferred from canonical mapping: object"));
+        assertTrue(content.contains("id (string, source=responseBody"));
+        assertTrue(content.contains("profile.nickname (string, source=responseBody"));
+        assertTrue(content.contains("events.item.code (string, source=responseBody"));
+        assertTrue(clientContent.contains("this.restClient.patch().uri(uri)"));
+    }
+
     private GeneratorSpec specWithCrudTools() {
         final ToolDefinition createOrder = new ToolDefinition(
                 "createOrder",

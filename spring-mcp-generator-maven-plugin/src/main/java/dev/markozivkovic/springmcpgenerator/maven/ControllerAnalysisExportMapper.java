@@ -133,6 +133,7 @@ final class ControllerAnalysisExportMapper {
         mapped.put("contentType", output.contentType());
         mapped.put("schemaType", output.schemaType());
         mapped.put("description", output.description());
+        mapped.put("fields", mapFields(output.fields()));
         return mapped;
     }
 

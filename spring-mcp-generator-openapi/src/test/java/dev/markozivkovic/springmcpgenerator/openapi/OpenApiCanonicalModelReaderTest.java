@@ -892,6 +892,92 @@ class OpenApiCanonicalModelReaderTest {
         assertTrue(!updateFields.get("email").required());
     }
 
+    @Test
+    void mapsPatchOperationAndBuildsStructuredOutputFields() throws Exception {
+        Path openApi = tempDir.resolve("patch-openapi.yaml");
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: Accounts API
+                  version: 1.0.0
+                paths:
+                  /accounts/{id}:
+                    patch:
+                      operationId: patchAccount
+                      parameters:
+                        - name: id
+                          in: path
+                          required: true
+                          schema:
+                            type: string
+                      requestBody:
+                        required: false
+                        content:
+                          application/json:
+                            schema:
+                              type: object
+                              properties:
+                                displayName:
+                                  type: string
+                                preferences:
+                                  type: object
+                                  properties:
+                                    locale:
+                                      type: string
+                      responses:
+                        '200':
+                          description: Updated
+                          content:
+                            application/json:
+                              schema:
+                                type: object
+                                required: [id, status]
+                                properties:
+                                  id:
+                                    type: string
+                                  status:
+                                    type: string
+                                  profile:
+                                    type: object
+                                    properties:
+                                      nickname:
+                                        type: string
+                                  roles:
+                                    type: array
+                                    items:
+                                      type: object
+                                      required: [name]
+                                      properties:
+                                        name:
+                                          type: string
+                                        level:
+                                          type: integer
+                """);
+
+        GeneratorSpec spec = new OpenApiCanonicalModelReader().read(openApi, null, defaults());
+
+        assertEquals(1, spec.mcpServerSpec().tools().size());
+        ToolDefinition tool = spec.mcpServerSpec().tools().get(0);
+        assertEquals("PATCH", tool.httpMethod());
+        assertEquals("/accounts/{id}", tool.path());
+
+        Map<String, SchemaField> inputFields = tool.inputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+        assertTrue(inputFields.get("path.id").required());
+        assertTrue(!inputFields.get("displayName").required());
+        assertTrue(!inputFields.get("preferences.locale").required());
+
+        Map<String, SchemaField> outputFields = tool.outputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+        assertEquals("object", tool.outputSchema().schemaType());
+        assertTrue(outputFields.get("id").required());
+        assertTrue(outputFields.get("status").required());
+        assertTrue(!outputFields.get("profile.nickname").required());
+        assertEquals("array<object>", outputFields.get("roles").type());
+        assertTrue(!outputFields.get("roles.item.name").required());
+        assertTrue(!outputFields.get("roles.item.level").required());
+    }
+
     private String minimalOpenApi() {
         return """
                 openapi: 3.0.3

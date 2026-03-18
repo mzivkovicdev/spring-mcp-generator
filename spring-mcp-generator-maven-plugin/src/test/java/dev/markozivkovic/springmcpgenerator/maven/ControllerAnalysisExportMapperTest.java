@@ -46,7 +46,9 @@ class ControllerAnalysisExportMapperTest {
                 true,
                 "SUPPORTED",
                 List.of(new SchemaField("query.token", "string", true, "", "query")),
-                new OutputSchema("application/json", "object", "ok")
+                new OutputSchema("application/json", "object", "ok", List.of(
+                        new SchemaField("id", "string", true, "", "responseBody")
+                ))
         );
 
         ToolDefinition supportedTool = new ToolDefinition(
@@ -58,7 +60,9 @@ class ControllerAnalysisExportMapperTest {
                 true,
                 List.of("api", "internal"),
                 new InputSchema(List.of(new SchemaField("query.token", "string", true, "", "query"))),
-                new OutputSchema("application/json", "object", "ok"),
+                new OutputSchema("application/json", "object", "ok", List.of(
+                        new SchemaField("id", "string", true, "", "responseBody")
+                )),
                 new ExposurePolicy(false, "internal"),
                 new SecurityPolicy(true),
                 new AuditPolicy(true, List.of("query.token")),
@@ -89,6 +93,12 @@ class ControllerAnalysisExportMapperTest {
         Map<String, Object> governance = (Map<String, Object>) operations.get(0).get("governance");
         assertNotNull(governance);
         assertEquals(true, governance.get("authRequired"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> outputSchema = (Map<String, Object>) operations.get(0).get("outputSchema");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> outputFields = (List<Map<String, Object>>) outputSchema.get("fields");
+        assertEquals(1, outputFields.size());
+        assertEquals("id", outputFields.get(0).get("name"));
         assertNull(operations.get(1).get("governance"));
     }
 

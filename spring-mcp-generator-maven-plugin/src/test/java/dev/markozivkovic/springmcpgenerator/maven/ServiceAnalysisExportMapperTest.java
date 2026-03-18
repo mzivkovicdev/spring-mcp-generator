@@ -58,7 +58,9 @@ class ServiceAnalysisExportMapperTest {
                 ServiceMethodScanner.MethodStatus.EXPOSED,
                 "Method is eligible for MCP exposure.",
                 List.of(new SchemaField("request.name", "string", true, "", "argument")),
-                new OutputSchema("application/json", "object", "ok")
+                new OutputSchema("application/json", "object", "ok", List.of(
+                        new SchemaField("id", "string", true, "", "responseBody")
+                ))
         );
 
         ToolDefinition exposedTool = new ToolDefinition(
@@ -70,7 +72,9 @@ class ServiceAnalysisExportMapperTest {
                 true,
                 List.of("service", "write"),
                 new InputSchema(List.of(new SchemaField("request.name", "string", true, "", "argument"))),
-                new OutputSchema("application/json", "object", "ok"),
+                new OutputSchema("application/json", "object", "ok", List.of(
+                        new SchemaField("id", "string", true, "", "responseBody")
+                )),
                 new ExposurePolicy(true, "public"),
                 new SecurityPolicy(true),
                 new AuditPolicy(true, List.of("request.name")),
@@ -103,6 +107,12 @@ class ServiceAnalysisExportMapperTest {
         Map<String, Object> governance = (Map<String, Object>) methods.get(0).get("governance");
         assertNotNull(governance);
         assertEquals(true, governance.get("authRequired"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> outputSchema = (Map<String, Object>) methods.get(0).get("outputSchema");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> outputFields = (List<Map<String, Object>>) outputSchema.get("fields");
+        assertEquals(1, outputFields.size());
+        assertEquals("id", outputFields.get(0).get("name"));
         assertNull(methods.get(1).get("governance"));
         assertNull(methods.get(2).get("governance"));
     }

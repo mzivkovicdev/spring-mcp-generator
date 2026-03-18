@@ -15,6 +15,7 @@ import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
 import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
+import dev.markozivkovic.springmcpgenerator.core.model.OutputSchema;
 import dev.markozivkovic.springmcpgenerator.scannerspringmvc.SpringControllerScanner;
 
 /**
@@ -106,11 +107,13 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
                         if (operation.supported()) {
                             String parameterSummary = formatNonBodyParameters(operation.inputFields());
                             String requestBodySummary = formatRequestBody(operation.inputFields());
+                            String responseSummary = formatResponse(operation.outputSchema());
                             getLog().info(" [SUPPORTED] " + operation.controllerClass() + "#" + methodName
                                     + " | " + operation.httpMethod() + " " + operation.path()
                                     + " | tool=" + operation.toolName() + " (" + operation.operationId() + ")"
                                     + " | params: " + parameterSummary
-                                    + " | requestBody: " + requestBodySummary);
+                                    + " | requestBody: " + requestBodySummary
+                                    + " | response: " + responseSummary);
                         } else {
                             String endpoint = operation.httpMethod() == null || operation.path() == null
                                     ? "endpoint=unknown"
@@ -248,6 +251,26 @@ public class AnalyzeControllersMojo extends AbstractGeneratorMojo {
                         + "(" + (field.required() ? "required" : "optional") + ")")
                 .collect(Collectors.collectingAndThen(Collectors.joining(", "),
                         value -> value.isBlank() ? "none" : value));
+    }
+
+    private String formatResponse(OutputSchema outputSchema) {
+        if (outputSchema == null) {
+            return "unknown";
+        }
+        if ("none".equals(outputSchema.schemaType())) {
+            return "void";
+        }
+        if (outputSchema.fields().isEmpty()) {
+            return outputSchema.schemaType();
+        }
+        String summary = outputSchema.fields().stream()
+                .map(field -> field.name() + ":" + field.type())
+                .limit(3)
+                .collect(Collectors.joining(", "));
+        if (outputSchema.fields().size() > 3) {
+            summary = summary + ", ...";
+        }
+        return outputSchema.schemaType() + " {" + summary + "}";
     }
 
     private int sourceSortOrder(String source) {

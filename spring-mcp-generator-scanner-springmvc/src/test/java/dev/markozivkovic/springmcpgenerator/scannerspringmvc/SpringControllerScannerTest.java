@@ -16,6 +16,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -176,6 +177,31 @@ class SpringControllerScannerTest {
         assertEquals("PingController.ping", spec.mcpServerSpec().tools().get(0).operationId());
     }
 
+    @Test
+    void supportsPatchMappingWithNestedRequestAndResponseModeling() {
+        SpringControllerScanner scanner = new SpringControllerScanner();
+
+        List<ToolDefinition> tools = scanner.scanControllerClasses(List.of(PatchOrdersController.class));
+
+        assertEquals(1, tools.size());
+        ToolDefinition patch = tools.get(0);
+        assertEquals("PATCH", patch.httpMethod());
+        assertEquals("/orders/{id}", patch.path());
+
+        Map<String, SchemaField> inputFields = patch.inputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+        assertTrue(inputFields.containsKey("path.id"));
+        assertTrue(inputFields.containsKey("changes.status"));
+        assertTrue(!inputFields.get("changes.status").required());
+
+        Map<String, SchemaField> outputFields = patch.outputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+        assertEquals("object", patch.outputSchema().schemaType());
+        assertTrue(outputFields.containsKey("id"));
+        assertTrue(outputFields.containsKey("profile.nickname"));
+        assertEquals("array<object>", outputFields.get("events").type());
+    }
+
     private GeneratorProjectSpec defaults() {
         return new GeneratorProjectSpec(
                 "dev.markozivkovic",
@@ -277,5 +303,40 @@ class SpringControllerScannerTest {
 
     static class OrderResponse {
         String id;
+    }
+
+    @RestController
+    @RequestMapping("/orders")
+    static class PatchOrdersController {
+
+        @PatchMapping("/{id}")
+        public ResponseEntity<PatchOrderResponse> patch(
+                @PathVariable("id") String id,
+                @RequestBody PatchOrderRequest request
+        ) {
+            return ResponseEntity.ok(new PatchOrderResponse());
+        }
+    }
+
+    static class PatchOrderRequest {
+        Changes changes;
+    }
+
+    static class Changes {
+        String status;
+    }
+
+    static class PatchOrderResponse {
+        String id;
+        Profile profile;
+        List<AuditEvent> events;
+    }
+
+    static class Profile {
+        String nickname;
+    }
+
+    static class AuditEvent {
+        String code;
     }
 }

@@ -36,6 +36,9 @@ public class DryRunMojo extends AbstractGeneratorMojo {
                             + (tool.rateLimitPolicy().requestsPerMinute() == null
                             ? "none"
                             : tool.rateLimitPolicy().requestsPerMinute())
+                            + ", inputFields=" + tool.inputSchema().fields().size()
+                            + ", outputSchema=" + tool.outputSchema().schemaType()
+                            + ", outputFields=" + tool.outputSchema().fields().size()
                             + ", tags=" + tool.tags()
                             + ")"));
             getLog().info("OpenAPI input: " + displayPath(paths, paths.inputSpec()));
