@@ -44,11 +44,19 @@ public class GeneratorExecutionEngine {
             GeneratorExecutionRequest request,
             boolean mergeSafe
     ) {
+        return previewIncremental(request, true, mergeSafe);
+    }
+
+    public GenerationExecutionResult previewIncremental(
+            GeneratorExecutionRequest request,
+            boolean overwriteChangedFiles,
+            boolean mergeSafe
+    ) {
         GeneratorSpec spec = validate(request);
         List<GenerationFile> plannedFiles = projectGenerator.plan(spec);
         IncrementalGenerationReport report = mergeSafe
-                ? IncrementalFileWriter.analyzeMergeSafe(plannedFiles, request.outputDirectory())
-                : IncrementalFileWriter.analyze(plannedFiles, request.outputDirectory());
+                ? IncrementalFileWriter.analyzeMergeSafe(plannedFiles, request.outputDirectory(), overwriteChangedFiles)
+                : IncrementalFileWriter.analyze(plannedFiles, request.outputDirectory(), overwriteChangedFiles);
         return new GenerationExecutionResult(spec, report);
     }
 

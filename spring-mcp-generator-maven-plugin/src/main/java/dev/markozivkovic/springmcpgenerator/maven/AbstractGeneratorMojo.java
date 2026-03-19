@@ -191,7 +191,11 @@ public abstract class AbstractGeneratorMojo extends AbstractMojo {
     }
 
     protected void logRegenerationSummary(IncrementalGenerationReport report, boolean dryRunMode) {
-        getLog().info((dryRunMode ? "Dry-run incremental summary: " : "Incremental regeneration summary: ")
+        logRegenerationSummary(report, dryRunMode ? "Dry-run incremental summary: " : "Incremental regeneration summary: ");
+    }
+
+    protected void logRegenerationSummary(IncrementalGenerationReport report, String summaryPrefix) {
+        getLog().info(summaryPrefix
                 + "added=" + report.addedCount()
                 + ", changed=" + report.changedCount()
                 + ", unchanged=" + report.unchangedCount()

@@ -13,6 +13,7 @@
 - merge-safe generation with ownership/conflict reporting
 - practical multi-module Maven support (`inputModule`, `outputModule`)
 - generated-project smoke fixtures and integration-style verification
+- dedicated regeneration planning goals (`plan-regeneration`, `plan-regeneration-from-controllers`, `plan-regeneration-from-services`)
 
 ## Current priorities
 
@@ -23,10 +24,9 @@
 
 ## Future work (not implemented yet)
 
-1. Dedicated `diff` goal for previewing output changes without generation.
-2. Richer governance integrations:
+1. Richer governance integrations:
    - framework-level auth integration
    - persistent/distributed audit sinks
    - distributed rate-limiting
-3. Broader schema/runtime support beyond current practical v1 constraints.
-4. Non-Maven build-system support (only if explicitly prioritized).
+2. Broader schema/runtime support beyond current practical v1 constraints.
+3. Non-Maven build-system support (only if explicitly prioritized).

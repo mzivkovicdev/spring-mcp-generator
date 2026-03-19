@@ -30,7 +30,15 @@ final class IncrementalFileWriter {
     }
 
     static IncrementalGenerationReport analyze(List<GenerationFile> plannedFiles, Path outputDirectory) {
-        return process(plannedFiles, outputDirectory, false, true, false);
+        return analyze(plannedFiles, outputDirectory, true);
+    }
+
+    static IncrementalGenerationReport analyze(
+            List<GenerationFile> plannedFiles,
+            Path outputDirectory,
+            boolean overwriteChangedFiles
+    ) {
+        return process(plannedFiles, outputDirectory, false, overwriteChangedFiles, false);
     }
 
     static IncrementalGenerationReport write(
@@ -42,7 +50,15 @@ final class IncrementalFileWriter {
     }
 
     static IncrementalGenerationReport analyzeMergeSafe(List<GenerationFile> plannedFiles, Path outputDirectory) {
-        return process(plannedFiles, outputDirectory, false, true, true);
+        return analyzeMergeSafe(plannedFiles, outputDirectory, true);
+    }
+
+    static IncrementalGenerationReport analyzeMergeSafe(
+            List<GenerationFile> plannedFiles,
+            Path outputDirectory,
+            boolean overwriteChangedFiles
+    ) {
+        return process(plannedFiles, outputDirectory, false, overwriteChangedFiles, true);
     }
 
     static IncrementalGenerationReport writeMergeSafe(
@@ -150,7 +166,7 @@ final class IncrementalFileWriter {
                 }
             }
 
-            if (writeFiles && !overwriteChangedFiles) {
+            if (!overwriteChangedFiles) {
                 return new GenerationFileChange(file.relativePath(), GenerationFileChangeStatus.SKIPPED, ownership, "");
             }
 

@@ -38,7 +38,7 @@ The key rule is that all input modes map into the same canonical model before ge
   - FreeMarker-driven output rendering
   - deterministic generated project structure and contents
 - `spring-mcp-generator-maven-plugin`
-  - goals: `generate`, `validate`, `dry-run`, `analyze-controllers`, `generate-from-controllers`, `analyze-services`, `generate-from-services`
+  - goals: `generate`, `validate`, `dry-run`, `plan-regeneration`, `analyze-controllers`, `generate-from-controllers`, `plan-regeneration-from-controllers`, `analyze-services`, `generate-from-services`, `plan-regeneration-from-services`
   - module-aware path resolution and regeneration behavior
 
 ## Input flows
@@ -84,6 +84,8 @@ Current generated governance runtime is practical and inspectable, not a full en
 
 - Incremental generation tracks added/changed/unchanged/skipped/conflict file states.
 - Merge-safe mode distinguishes managed vs protected files and reports conflicts explicitly.
+- Dedicated planning goals (`plan-regeneration*`) reuse the same incremental/merge-safe classification path without writing files.
+- Planning behavior respects `overwriteChangedFiles`, so changed files are classified as `SKIPPED` when overwrite is disabled.
 - Maven plugin supports module-aware execution via `springMcp.inputModule` / `springMcp.outputModule`.
 - When run from a reactor root with multiple modules, scan goals fail clearly on ambiguous module selection unless module/path is provided explicitly.
 

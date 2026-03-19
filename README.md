@@ -15,10 +15,13 @@ Supported Maven plugin goals:
 - `generate`
 - `validate`
 - `dry-run`
+- `plan-regeneration`
 - `analyze-controllers`
 - `generate-from-controllers`
+- `plan-regeneration-from-controllers`
 - `analyze-services`
 - `generate-from-services`
+- `plan-regeneration-from-services`
 
 Implemented capability areas:
 - canonical internal model decoupled from source-specific APIs
@@ -67,6 +70,16 @@ mvn -pl spring-mcp-generator-maven-plugin -am \
   -DspringMcp.outputDirectory="$(pwd)/target/generated-mcp-server"
 ```
 
+2a. OpenAPI regeneration plan (no writes):
+
+```bash
+mvn -pl spring-mcp-generator-maven-plugin -am \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:plan-regeneration \
+  -DspringMcp.inputSpec="$(pwd)/examples/minimal-order-api/openapi.yaml" \
+  -DspringMcp.generatorConfig="$(pwd)/examples/minimal-order-api/mcp-generator.yaml" \
+  -DspringMcp.outputDirectory="$(pwd)/target/generated-mcp-server"
+```
+
 3. Controller analysis and generation:
 
 ```bash
@@ -77,6 +90,12 @@ mvn -pl spring-mcp-generator-maven-plugin -am \
 
 mvn -pl spring-mcp-generator-maven-plugin -am \
   dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:generate-from-controllers \
+  -DspringMcp.controllerScanMode=auto \
+  -DspringMcp.failOnUnsupported=true \
+  -DspringMcp.outputDirectory="$(pwd)/target/generated-from-controllers"
+
+mvn -pl spring-mcp-generator-maven-plugin -am \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:plan-regeneration-from-controllers \
   -DspringMcp.controllerScanMode=auto \
   -DspringMcp.failOnUnsupported=true \
   -DspringMcp.outputDirectory="$(pwd)/target/generated-from-controllers"
@@ -95,6 +114,12 @@ mvn -pl spring-mcp-generator-maven-plugin -am \
   -DspringMcp.serviceScanMode=auto \
   -DspringMcp.failOnUnsupported=true \
   -DspringMcp.outputDirectory="$(pwd)/target/generated-from-services"
+
+mvn -pl spring-mcp-generator-maven-plugin -am \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:plan-regeneration-from-services \
+  -DspringMcp.serviceScanMode=auto \
+  -DspringMcp.failOnUnsupported=true \
+  -DspringMcp.outputDirectory="$(pwd)/target/generated-from-services"
 ```
 
 5. Build generated project:
@@ -105,7 +130,6 @@ mvn -q -DskipTests package -f "$(pwd)/target/generated-from-services/pom.xml"
 
 ## What is intentionally still limited
 
-- no `diff` Maven goal yet
 - no enterprise IAM/policy engine integration
 - no distributed rate-limit or persistent audit backend by default
 - no non-Spring framework support

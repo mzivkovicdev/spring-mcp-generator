@@ -6,10 +6,13 @@ Implemented goals:
 - `generate`
 - `validate`
 - `dry-run`
+- `plan-regeneration`
 - `analyze-controllers`
 - `generate-from-controllers`
+- `plan-regeneration-from-controllers`
 - `analyze-services`
 - `generate-from-services`
+- `plan-regeneration-from-services`
 
 ## Shared Maven parameters
 
@@ -20,7 +23,7 @@ General execution:
 - `springMcp.outputDirectory` (optional): output directory override
 
 OpenAPI flow:
-- `springMcp.inputSpec` (required for `generate`, `validate`, `dry-run`)
+- `springMcp.inputSpec` (required for `generate`, `validate`, `dry-run`, `plan-regeneration`)
 
 Generated project defaults (used unless overridden by config):
 - `springMcp.groupId` (default `dev.markozivkovic`)
@@ -48,7 +51,7 @@ MCP server metadata precedence:
 
 ## Spring-native scan parameters
 
-Controller goals (`analyze-controllers`, `generate-from-controllers`):
+Controller goals (`analyze-controllers`, `generate-from-controllers`, `plan-regeneration-from-controllers`):
 - `springMcp.controllerScanPath` (optional)
 - `springMcp.controllerScanMode` (`auto` | `compiled` | `source`, default `auto`)
 - `springMcp.failOnUnsupported` (default `true`)
@@ -58,7 +61,7 @@ Controller analysis export:
 - `springMcp.controllerAnalysisOutputFile` (default `${project.build.directory}/controller-analysis.json`)
 - `springMcp.controllerAnalysisExportFormat` (supported: `json`)
 
-Service goals (`analyze-services`, `generate-from-services`):
+Service goals (`analyze-services`, `generate-from-services`, `plan-regeneration-from-services`):
 - `springMcp.serviceScanPath` (optional)
 - `springMcp.serviceScanMode` (`auto` | `compiled` | `source`, default `auto`)
 - `springMcp.failOnUnsupported` (default `true`)
@@ -233,6 +236,14 @@ mvn -pl spring-mcp-generator-maven-plugin -am \
   -DspringMcp.inputSpec="$(pwd)/examples/minimal-order-api/openapi.yaml"
 ```
 
+OpenAPI regeneration plan (no writes):
+
+```bash
+mvn -pl spring-mcp-generator-maven-plugin -am \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:plan-regeneration \
+  -DspringMcp.inputSpec="$(pwd)/examples/minimal-order-api/openapi.yaml"
+```
+
 Controller-driven generation:
 
 ```bash
@@ -247,6 +258,24 @@ Service-driven generation:
 ```bash
 mvn -pl spring-mcp-generator-maven-plugin -am \
   dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:generate-from-services \
+  -DspringMcp.serviceScanMode=auto \
+  -DspringMcp.failOnUnsupported=true
+```
+
+Controller-driven regeneration plan (no writes):
+
+```bash
+mvn -pl spring-mcp-generator-maven-plugin -am \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:plan-regeneration-from-controllers \
+  -DspringMcp.controllerScanMode=auto \
+  -DspringMcp.failOnUnsupported=true
+```
+
+Service-driven regeneration plan (no writes):
+
+```bash
+mvn -pl spring-mcp-generator-maven-plugin -am \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:plan-regeneration-from-services \
   -DspringMcp.serviceScanMode=auto \
   -DspringMcp.failOnUnsupported=true
 ```

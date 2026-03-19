@@ -85,6 +85,28 @@ class IncrementalFileWriterTest {
     }
 
     @Test
+    void analyzePreviewMarksChangedFilesAsSkippedWhenOverwriteDisabled() throws Exception {
+        Path output = tempDir.resolve("generated-preview");
+        Files.createDirectories(output);
+        Files.writeString(output.resolve("alpha.txt"), "same");
+        Files.writeString(output.resolve("beta.txt"), "old");
+
+        List<GenerationFile> planned = List.of(
+                new GenerationFile("gamma.txt", "new"),
+                new GenerationFile("beta.txt", "new-content"),
+                new GenerationFile("alpha.txt", "same")
+        );
+
+        IncrementalGenerationReport report = IncrementalFileWriter.analyze(planned, output, false);
+
+        assertEquals(1, report.addedCount());
+        assertEquals(0, report.changedCount());
+        assertEquals(1, report.unchangedCount());
+        assertEquals(1, report.skippedCount());
+        assertEquals(0, report.conflictCount());
+    }
+
+    @Test
     void reportsConflictAndPreservesProtectedUserEditedFilesInMergeSafeMode() throws Exception {
         Path output = tempDir.resolve("generated");
         Files.createDirectories(output);
