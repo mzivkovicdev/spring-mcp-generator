@@ -967,6 +967,93 @@ class OpenApiCanonicalModelReaderTest {
     }
 
     @Test
+    void supportsAllOfWhenDuplicatePropertyDefinitionsAreEquivalent() throws Exception {
+        Path openApi = tempDir.resolve("openapi-allof-equivalent-duplicates.yaml");
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: Compatible AllOf Duplicates API
+                  version: 1.0.0
+                paths:
+                  /orders:
+                    post:
+                      operationId: createOrder
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              $ref: '#/components/schemas/CreateOrderRequest'
+                      responses:
+                        '201':
+                          description: Created
+                          content:
+                            application/json:
+                              schema:
+                                $ref: '#/components/schemas/CreateOrderResponse'
+                components:
+                  schemas:
+                    BaseOrderRequest:
+                      type: object
+                      required: [id]
+                      properties:
+                        id:
+                          type: string
+                        customerId:
+                          type: string
+                    EnrichedOrderRequest:
+                      type: object
+                      required: [id, status]
+                      properties:
+                        id:
+                          type: string
+                        status:
+                          type: string
+                    CreateOrderRequest:
+                      allOf:
+                        - $ref: '#/components/schemas/BaseOrderRequest'
+                        - $ref: '#/components/schemas/EnrichedOrderRequest'
+                    BaseOrderResponse:
+                      type: object
+                      required: [id]
+                      properties:
+                        id:
+                          type: string
+                    EnrichedOrderResponse:
+                      type: object
+                      required: [id, result]
+                      properties:
+                        id:
+                          type: string
+                        result:
+                          type: string
+                    CreateOrderResponse:
+                      allOf:
+                        - $ref: '#/components/schemas/BaseOrderResponse'
+                        - $ref: '#/components/schemas/EnrichedOrderResponse'
+                """);
+
+        GeneratorSpec spec = new OpenApiCanonicalModelReader().read(openApi, null, defaults());
+        ToolDefinition tool = spec.mcpServerSpec().tools().get(0);
+
+        Map<String, SchemaField> inputFields = tool.inputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+        assertEquals("string", inputFields.get("id").type());
+        assertTrue(inputFields.get("id").required());
+        assertEquals("string", inputFields.get("customerId").type());
+        assertTrue(!inputFields.get("customerId").required());
+        assertEquals("string", inputFields.get("status").type());
+        assertTrue(inputFields.get("status").required());
+
+        Map<String, SchemaField> outputFields = tool.outputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+        assertEquals("string", outputFields.get("id").type());
+        assertTrue(outputFields.get("id").required());
+        assertEquals("string", outputFields.get("result").type());
+        assertTrue(outputFields.get("result").required());
+    }
+
+    @Test
     void failsOnAllOfWithDuplicatePropertyNamesAcrossBranches() throws Exception {
         Path openApi = tempDir.resolve("openapi-invalid-allof-duplicate-properties.yaml");
         Files.writeString(openApi, """

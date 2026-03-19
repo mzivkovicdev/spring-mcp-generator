@@ -1152,6 +1152,7 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
         mergeAllOfProperties(
                 mergedProperties,
                 extractProperties(schema),
+                componentSchemas,
                 context,
                 "allOf parent"
         );
@@ -1189,6 +1190,7 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
             mergeAllOfProperties(
                     mergedProperties,
                     extractProperties(flattenedEntry),
+                    componentSchemas,
                     context,
                     "allOf[" + index + "]"
             );
@@ -1217,17 +1219,108 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
     private void mergeAllOfProperties(
             Map<String, Schema<?>> mergedProperties,
             Map<String, Schema<?>> propertiesToMerge,
+            Map<String, Schema<?>> componentSchemas,
             String context,
             String branchLabel
     ) {
         for (Map.Entry<String, Schema<?>> entry : propertiesToMerge.entrySet()) {
             String propertyName = entry.getKey();
             if (mergedProperties.containsKey(propertyName)) {
+                Schema<?> existing = mergedProperties.get(propertyName);
+                Schema<?> candidate = entry.getValue();
+                if (isCompatibleAllOfDuplicateProperty(existing, candidate, componentSchemas, context, propertyName)) {
+                    continue;
+                }
                 throw new GeneratorValidationException("allOf property '" + propertyName + "' is defined multiple times for "
-                        + context + " (" + branchLabel + "), which is unsupported in this iteration.");
+                        + context + " (" + branchLabel + ") with conflicting definitions, which is unsupported in this iteration.");
             }
             mergedProperties.put(propertyName, entry.getValue());
         }
+    }
+
+    private boolean isCompatibleAllOfDuplicateProperty(
+            Schema<?> existing,
+            Schema<?> candidate,
+            Map<String, Schema<?>> componentSchemas,
+            String context,
+            String propertyName
+    ) {
+        String propertyContext = context + " duplicate property '" + propertyName + "'";
+        Schema<?> normalizedExisting = normalizePropertySchemaForAllOfComparison(
+                existing,
+                componentSchemas,
+                propertyContext + " existing"
+        );
+        Schema<?> normalizedCandidate = normalizePropertySchemaForAllOfComparison(
+                candidate,
+                componentSchemas,
+                propertyContext + " candidate"
+        );
+
+        String existingType = resolveSchemaType(
+                normalizedExisting,
+                propertyContext + " existing",
+                true,
+                true,
+                componentSchemas
+        );
+        String candidateType = resolveSchemaType(
+                normalizedCandidate,
+                propertyContext + " candidate",
+                true,
+                true,
+                componentSchemas
+        );
+        if (!existingType.equals(candidateType)) {
+            return false;
+        }
+
+        if (existingType.contains("object")) {
+            // Keep this slice conservative: only simple duplicate shapes are auto-merged.
+            return false;
+        }
+
+        if (isNullableSchema(normalizedExisting) != isNullableSchema(normalizedCandidate)) {
+            return false;
+        }
+        if (!safe(normalizedExisting.getFormat()).equals(safe(normalizedCandidate.getFormat()))) {
+            return false;
+        }
+        if (!normalizedEnumValues(normalizedExisting).equals(normalizedEnumValues(normalizedCandidate))) {
+            return false;
+        }
+
+        String existingRef = normalizeSchemaReference(normalizedExisting);
+        String candidateRef = normalizeSchemaReference(normalizedCandidate);
+        if (!existingRef.isBlank() && !candidateRef.isBlank() && !existingRef.equals(candidateRef)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    private Schema<?> normalizePropertySchemaForAllOfComparison(
+            Schema<?> schema,
+            Map<String, Schema<?>> componentSchemas,
+            String context
+    ) {
+        Schema<?> resolved = resolveSchemaReferenceSchema(schema, componentSchemas, context);
+        Schema<?> normalized = normalizeSupportedSchemaCompositions(resolved, componentSchemas, context);
+        validateUnsupportedSchemaCompositions(normalized, context);
+        if (normalized.getAllOf() == null || normalized.getAllOf().isEmpty()) {
+            return normalized;
+        }
+        return flattenSupportedAllOfSchema(normalized, componentSchemas, context);
+    }
+
+    private List<String> normalizedEnumValues(Schema<?> schema) {
+        List<?> enumValues = schema.getEnum();
+        if (enumValues == null || enumValues.isEmpty()) {
+            return List.of();
+        }
+        return enumValues.stream()
+                .map(String::valueOf)
+                .toList();
     }
 
     private String inferSchemaTypeForComposition(Schema<?> schema, String context) {

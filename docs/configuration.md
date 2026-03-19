@@ -213,12 +213,15 @@ Validation fails clearly for cases such as:
 
 OpenAPI composition notes (current slice):
 - supported: deterministic `allOf` flattening when every branch is an object schema with non-conflicting properties
+- supported: `allOf` duplicate properties only when duplicate definitions are equivalent simple shapes
+  (for example same scalar/array<scalar>/map<scalar> type metadata)
 - supported: `oneOf` / `anyOf` only when they can be reduced to exactly one non-null branch
   (optionally with a `null` branch for nullable semantics)
 - unsupported: `not`
 - unsupported `allOf` variants include:
   - non-object branches
-  - duplicate property names across branches
+  - conflicting duplicate property definitions across branches
+  - duplicate complex object-based property definitions across branches
   - branches using `additionalProperties`
 - unsupported `oneOf` / `anyOf` variants include:
   - multiple non-null variant branches
