@@ -342,6 +342,12 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
         );
     }
 
+    /**
+     * Transforms a canonical schema field into a FreeMarker template model for code generation purposes.
+     *
+     * @param field the canonical schema field to transform
+     * @return the transformed template model
+     */
     private OutputFieldTemplateModel toOutputFieldTemplateModel(final SchemaField field) {
         return new OutputFieldTemplateModel(
                 field.name(),
@@ -470,6 +476,19 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
         );
     }
 
+    /**
+     * Transforms a canonical schema field into a FreeMarker client header field template model.
+     * The transformation rules are as follows:
+     *  - Checks if the input field name is null or does not start with the expected source prefix
+     *  - Checks if the input field name length is less than or equal to the prefix length
+     *  - Throws a GeneratorValidationException if the input field name is invalid
+     *  - Substrings the input field name to extract the parameter name
+     *  - Returns a new ClientHeaderTemplateModel with the input name, header name, and required flag
+     *
+     * @param field       the canonical schema field to transform
+     * @param operationId the operation ID for the exception message
+     * @return the transformed client header field template model
+     */
     private ClientHeaderTemplateModel toClientHeaderField(final SchemaField field, final String operationId) {
         final String prefix = "header.";
         final String inputName = field.name();
