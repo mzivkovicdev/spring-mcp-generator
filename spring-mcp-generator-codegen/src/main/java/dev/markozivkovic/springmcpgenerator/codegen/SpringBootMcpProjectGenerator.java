@@ -145,6 +145,14 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
                 templateRenderer.render("java/governance/ToolRateLimiter.java.ftl", javaModel(project.basePackage()))
         ));
         files.add(new GenerationFile(
+                "src/main/java/" + basePackagePath + "/governance/ToolRateLimitRequest.java",
+                templateRenderer.render("java/governance/ToolRateLimitRequest.java.ftl", javaModel(project.basePackage()))
+        ));
+        files.add(new GenerationFile(
+                "src/main/java/" + basePackagePath + "/governance/ToolRateLimitDecision.java",
+                templateRenderer.render("java/governance/ToolRateLimitDecision.java.ftl", javaModel(project.basePackage()))
+        ));
+        files.add(new GenerationFile(
                 "src/main/java/" + basePackagePath + "/governance/InMemoryToolRateLimiter.java",
                 templateRenderer.render("java/governance/InMemoryToolRateLimiter.java.ftl", javaModel(project.basePackage()))
         ));

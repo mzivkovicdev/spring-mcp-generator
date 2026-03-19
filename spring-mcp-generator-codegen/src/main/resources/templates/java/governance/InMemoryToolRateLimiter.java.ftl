@@ -1,11 +1,8 @@
 package ${basePackage}.governance;
 
-import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.stereotype.Component;
-
-import ${basePackage}.config.ToolRegistration;
 
 @Component
 public class InMemoryToolRateLimiter implements ToolRateLimiter {
@@ -13,38 +10,52 @@ public class InMemoryToolRateLimiter implements ToolRateLimiter {
     private final ConcurrentHashMap<String, WindowCounter> counters = new ConcurrentHashMap<>();
 
     @Override
-    public void checkRateLimit(ToolRegistration registration, Map<String, Object> input) {
-        Integer requestsPerMinute = registration.requestsPerMinute();
+    public ToolRateLimitDecision evaluate(ToolRateLimitRequest request) {
+        Integer requestsPerMinute = request.requestsPerMinute();
         if (requestsPerMinute == null) {
-            return;
+            return ToolRateLimitDecision.allow(
+                    "No rate-limit configured for tool '" + request.registration().name() + "'."
+            );
         }
 
-        long currentWindowMinute = System.currentTimeMillis() / 60_000L;
-        String subject = resolveSubject(input);
-        String key = registration.name() + ":" + subject;
+        long currentWindowMinute = request.timestamp().toEpochMilli() / 60_000L;
+        String key = request.registration().name() + ":" + request.subject();
 
-        counters.compute(key, (ignored, current) -> {
-            if (current == null || current.windowMinute() != currentWindowMinute) {
-                return new WindowCounter(currentWindowMinute, 1);
-            }
+        try {
+            WindowCounter updated = counters.compute(key, (ignored, current) -> {
+                if (current == null || current.windowMinute() != currentWindowMinute) {
+                    return new WindowCounter(currentWindowMinute, 1);
+                }
 
-            int nextCount = current.count() + 1;
-            if (nextCount > requestsPerMinute) {
-                throw ToolGovernanceException.rateLimitExceeded(registration.name(), requestsPerMinute);
-            }
-            return new WindowCounter(currentWindowMinute, nextCount);
-        });
+                int nextCount = current.count() + 1;
+                if (nextCount > requestsPerMinute) {
+                    throw new RateLimitExceededSignal(
+                            "Subject '" + request.subject()
+                                    + "' exceeded " + requestsPerMinute
+                                    + " requests/minute for tool '" + request.registration().name() + "'."
+                    );
+                }
+                return new WindowCounter(currentWindowMinute, nextCount);
+            });
+
+            return ToolRateLimitDecision.allow(
+                    "Allowed " + updated.count() + "/" + requestsPerMinute
+                            + " requests in current minute window for subject '" + request.subject() + "'."
+            );
+        } catch (RateLimitExceededSignal signal) {
+            return ToolRateLimitDecision.deny(signal.getMessage());
+        }
     }
 
-    private String resolveSubject(Map<String, Object> input) {
-        if (input == null) {
-            return "anonymous";
+    private static final class RateLimitExceededSignal extends RuntimeException {
+        private RateLimitExceededSignal(String message) {
+            super(message);
         }
-        Object value = input.get("auth.subject");
-        if (value == null || String.valueOf(value).isBlank()) {
-            return "anonymous";
+
+        @Override
+        public synchronized Throwable fillInStackTrace() {
+            return this;
         }
-        return String.valueOf(value);
     }
 
     private record WindowCounter(long windowMinute, int count) {

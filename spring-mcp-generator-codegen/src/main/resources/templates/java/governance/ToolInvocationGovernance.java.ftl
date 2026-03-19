@@ -28,7 +28,18 @@ public class ToolInvocationGovernance {
         try {
             enforceEnabledAndExposed(registration);
             authorizer.authorize(registration, safeInput);
-            rateLimiter.checkRateLimit(registration, safeInput);
+            ToolRateLimitRequest rateLimitRequest = ToolRateLimitRequest.from(registration, safeInput);
+            ToolRateLimitDecision rateLimitDecision = rateLimiter.evaluate(rateLimitRequest);
+            if (rateLimitDecision == null) {
+                throw new IllegalStateException("ToolRateLimiter.evaluate returned null decision.");
+            }
+            if (!rateLimitDecision.allowed()) {
+                throw ToolGovernanceException.rateLimitExceeded(
+                        registration.name(),
+                        rateLimitRequest.requestsPerMinute(),
+                        rateLimitDecision.diagnostic()
+                );
+            }
             auditHook.onInvocationStart(registration, safeInput);
         } catch (RuntimeException ex) {
             auditFailureSafely(registration, safeInput, ex);

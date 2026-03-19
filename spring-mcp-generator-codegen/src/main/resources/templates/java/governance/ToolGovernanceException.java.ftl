@@ -46,11 +46,27 @@ public class ToolGovernanceException extends RuntimeException {
     }
 
     public static ToolGovernanceException rateLimitExceeded(String toolName, Integer requestsPerMinute) {
+        return rateLimitExceeded(toolName, requestsPerMinute, null);
+    }
+
+    public static ToolGovernanceException rateLimitExceeded(
+            String toolName,
+            Integer requestsPerMinute,
+            String diagnosticReason
+    ) {
+        String limitText = requestsPerMinute == null
+                ? "unspecified limit"
+                : requestsPerMinute + " requests/minute";
+        String reasonText = diagnosticReason == null || diagnosticReason.isBlank()
+                ? ""
+                : " Reason: " + diagnosticReason;
+
         return new ToolGovernanceException(
                 toolName,
                 Reason.RATE_LIMIT_EXCEEDED,
                 "Rate limit exceeded for tool '" + toolName
-                        + "' (limit " + requestsPerMinute + " requests/minute)."
+                        + "' (limit " + limitText + ")."
+                        + reasonText
         );
     }
 }

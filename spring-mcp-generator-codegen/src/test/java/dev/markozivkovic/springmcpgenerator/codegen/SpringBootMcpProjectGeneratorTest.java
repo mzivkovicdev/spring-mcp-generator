@@ -51,6 +51,9 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/ToolAuditSink.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/JsonLinesFileToolAuditSink.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/LoggingToolAuditHook.java")));
+        assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/ToolRateLimitRequest.java")));
+        assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/ToolRateLimitDecision.java")));
+        assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/ToolRateLimiter.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/InMemoryToolRateLimiter.java")));
 
         generator.generate(spec, tempDir);
@@ -82,6 +85,12 @@ class SpringBootMcpProjectGeneratorTest {
                 "src/main/java/dev/markozivkovic/generated/orders/governance/DefaultToolAuthorizer.java");
         final Path auditHook = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/governance/LoggingToolAuditHook.java");
+        final Path toolRateLimitRequest = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/governance/ToolRateLimitRequest.java");
+        final Path toolRateLimitDecision = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/governance/ToolRateLimitDecision.java");
+        final Path toolRateLimiter = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/governance/ToolRateLimiter.java");
         final Path rateLimiter = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/governance/InMemoryToolRateLimiter.java");
         final Path mcpConfig = tempDir.resolve(
@@ -102,6 +111,9 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(Files.exists(fileAuditSink));
         assertTrue(Files.exists(authorizer));
         assertTrue(Files.exists(auditHook));
+        assertTrue(Files.exists(toolRateLimitRequest));
+        assertTrue(Files.exists(toolRateLimitDecision));
+        assertTrue(Files.exists(toolRateLimiter));
         assertTrue(Files.exists(rateLimiter));
         assertTrue(Files.exists(mcpConfig));
         assertTrue(Files.exists(appConfig));
@@ -120,6 +132,9 @@ class SpringBootMcpProjectGeneratorTest {
         final String fileAuditSinkContent = Files.readString(fileAuditSink);
         final String authorizerContent = Files.readString(authorizer);
         final String auditHookContent = Files.readString(auditHook);
+        final String toolRateLimitRequestContent = Files.readString(toolRateLimitRequest);
+        final String toolRateLimitDecisionContent = Files.readString(toolRateLimitDecision);
+        final String toolRateLimiterContent = Files.readString(toolRateLimiter);
         final String rateLimiterContent = Files.readString(rateLimiter);
         final String mcpConfigContent = Files.readString(mcpConfig);
         final String appConfigContent = Files.readString(appConfig);
@@ -160,7 +175,9 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(toolRegistrationContent.contains("boolean authRequired"));
         assertTrue(toolRegistrationContent.contains("List<String> auditMaskFields"));
         assertTrue(governanceContent.contains("authorizer.authorize(registration, safeInput);"));
-        assertTrue(governanceContent.contains("rateLimiter.checkRateLimit(registration, safeInput);"));
+        assertTrue(governanceContent.contains("ToolRateLimitRequest.from(registration, safeInput);"));
+        assertTrue(governanceContent.contains("rateLimiter.evaluate(rateLimitRequest);"));
+        assertTrue(governanceContent.contains("ToolGovernanceException.rateLimitExceeded("));
         assertTrue(governanceContent.contains("auditHook.onInvocationStart(registration, safeInput);"));
         assertTrue(governanceContent.contains("ToolGovernanceException.disabledOrNotExposed"));
         assertTrue(governanceContent.contains("auditFailureSafely"));
@@ -176,8 +193,17 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(auditHookContent.contains("AuditMasking.maskInput"));
         assertTrue(auditHookContent.contains("ToolAuditEvent.Outcome.FAILURE"));
         assertTrue(auditHookContent.contains("auditSink.write(event)"));
+        assertTrue(toolRateLimitRequestContent.contains("public static ToolRateLimitRequest from"));
+        assertTrue(toolRateLimitRequestContent.contains("resolveSubject"));
+        assertTrue(toolRateLimitDecisionContent.contains("ToolRateLimitDecision allow"));
+        assertTrue(toolRateLimitDecisionContent.contains("ToolRateLimitDecision deny"));
+        assertTrue(toolRateLimiterContent.contains("ToolRateLimitDecision evaluate(ToolRateLimitRequest request);"));
+        assertTrue(toolRateLimiterContent.contains("ToolRateLimitRequest.from"));
         assertTrue(auditMaskingContent.contains("applyPathMask"));
-        assertTrue(rateLimiterContent.contains("ToolGovernanceException.rateLimitExceeded"));
+        assertTrue(rateLimiterContent.contains("public ToolRateLimitDecision evaluate(ToolRateLimitRequest request)"));
+        assertTrue(rateLimiterContent.contains("ToolRateLimitDecision.deny"));
+        assertTrue(rateLimiterContent.contains("ToolRateLimitDecision.allow"));
+        assertTrue(toolRateLimiterContent.contains("ToolGovernanceException.rateLimitExceeded"));
 
         assertTrue(appConfigContent.contains("generated:"));
         assertTrue(appConfigContent.contains("upstream:"));

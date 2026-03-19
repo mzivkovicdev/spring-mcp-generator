@@ -50,4 +50,5 @@ generated:
 4. Customize governance hooks in `governance/` for project-specific auth/audit/rate-limit behavior.
    - Audit events are persisted through `governance/ToolAuditSink`.
    - Default sink: `governance/JsonLinesFileToolAuditSink` writing JSON lines to `generated.mcp.governance.audit.sink.file-path`.
+   - Rate limiting evaluates `ToolRateLimitRequest` and returns `ToolRateLimitDecision` for explicit allow/deny diagnostics.
 5. Adjust generated input/output mapping and policies for production requirements.

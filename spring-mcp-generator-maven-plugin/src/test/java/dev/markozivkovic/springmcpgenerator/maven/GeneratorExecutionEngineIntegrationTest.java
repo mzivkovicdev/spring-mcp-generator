@@ -804,6 +804,8 @@ class GeneratorExecutionEngineIntegrationTest {
                 import %1$s.governance.ToolAuthorizer;
                 import %1$s.governance.ToolGovernanceException;
                 import %1$s.governance.ToolInvocationGovernance;
+                import %1$s.governance.ToolRateLimitDecision;
+                import %1$s.governance.ToolRateLimitRequest;
                 import %1$s.governance.ToolRateLimiter;
                 import %1$s.tools.CreateOrderCustomToolHandler;
                 import %1$s.tools.GetOrderCustomToolHandler;
@@ -1010,6 +1012,76 @@ class GeneratorExecutionEngineIntegrationTest {
                     }
 
                     @Test
+                    void inMemoryRateLimiterEvaluatesAllowAndDenyWithToolContext() {
+                        InMemoryToolRateLimiter limiter = new InMemoryToolRateLimiter();
+
+                        ToolRegistration unlimited = new ToolRegistration(
+                                "unlimited_tool",
+                                "Unlimited tool",
+                                "GET",
+                                "/unlimited",
+                                true,
+                                true,
+                                "public",
+                                List.of("baseline"),
+                                false,
+                                false,
+                                List.of(),
+                                null
+                        );
+                        ToolRateLimitDecision unlimitedDecision = limiter.evaluate(
+                                ToolRateLimitRequest.from(unlimited, Map.of("auth.subject", "alice"))
+                        );
+                        assertTrue(unlimitedDecision.allowed());
+
+                        ToolRegistration limited = new ToolRegistration(
+                                "limited_tool",
+                                "Limited tool",
+                                "POST",
+                                "/limited",
+                                true,
+                                true,
+                                "public",
+                                List.of("throttle"),
+                                false,
+                                false,
+                                List.of(),
+                                1
+                        );
+
+                        ToolRateLimitDecision first = limiter.evaluate(
+                                ToolRateLimitRequest.from(limited, Map.of("auth.subject", "alice"))
+                        );
+                        ToolRateLimitDecision second = limiter.evaluate(
+                                ToolRateLimitRequest.from(limited, Map.of("auth.subject", "alice"))
+                        );
+                        ToolRateLimitDecision otherTool = limiter.evaluate(
+                                ToolRateLimitRequest.from(
+                                        new ToolRegistration(
+                                                "different_tool",
+                                                "Different tool",
+                                                "POST",
+                                                "/different",
+                                                true,
+                                                true,
+                                                "public",
+                                                List.of("throttle"),
+                                                false,
+                                                false,
+                                                List.of(),
+                                                1
+                                        ),
+                                        Map.of("auth.subject", "alice")
+                                )
+                        );
+
+                        assertTrue(first.allowed());
+                        assertTrue(!second.allowed());
+                        assertTrue(second.diagnostic().contains("alice"));
+                        assertTrue(otherTool.allowed());
+                    }
+
+                    @Test
                     void auditMaskingSupportsLiteralAndNestedMaskFields() {
                         Map<String, Object> nestedItem = new LinkedHashMap<>();
                         nestedItem.put("secret", "item-secret");
@@ -1119,8 +1191,7 @@ class GeneratorExecutionEngineIntegrationTest {
                     }
 
                     private ToolRateLimiter noOpRateLimiter() {
-                        return (registration, input) -> {
-                        };
+                        return request -> ToolRateLimitDecision.allow("no-op");
                     }
 
                     private static final class CapturingAuditHook implements ToolAuditHook {
