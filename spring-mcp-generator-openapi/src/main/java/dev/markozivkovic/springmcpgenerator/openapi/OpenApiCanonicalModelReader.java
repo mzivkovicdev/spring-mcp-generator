@@ -369,6 +369,7 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
         String bodyType = resolveSchemaType(bodySchema,
                 "requestBody in operation " + operationRef.operation().getOperationId(), true, true, componentSchemas);
         boolean bodyRequired = Boolean.TRUE.equals(requestBody.getRequired());
+        boolean patchOperation = "PATCH".equalsIgnoreCase(operationRef.method());
         boolean bodyNullable = isNullableSchema(
                 resolveSchemaForMapping(
                         bodySchema,
@@ -376,6 +377,13 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
                         "requestBody in operation " + operationRef.operation().getOperationId()
                 )
         );
+        if (patchOperation && !"object".equals(bodyType)) {
+            throw new GeneratorValidationException("PATCH requestBody in operation "
+                    + operationRef.operation().getOperationId()
+                    + " must be an object schema for partial-update DTO mapping in this iteration."
+                    + " Non-object PATCH bodies (for example JSON Patch arrays or primitive payloads)"
+                    + " are unsupported.");
+        }
         if (!"object".equals(bodyType)) {
             if (!usedNames.add("body")) {
                 throw new GeneratorValidationException("Duplicate input field name for operationId "
@@ -395,13 +403,14 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
             ));
             return;
         }
+        boolean effectiveParentRequired = patchOperation ? false : bodyRequired;
 
         flattenObjectSchema(
                 operationRef.operation().getOperationId(),
                 "requestBody",
                 "",
                 bodySchema,
-                bodyRequired,
+                effectiveParentRequired,
                 fields,
                 usedNames,
                 componentSchemas

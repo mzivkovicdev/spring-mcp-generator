@@ -120,8 +120,8 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(clientContent.contains("request.retrieve().toBodilessEntity();"));
         assertTrue(clientContent.contains("new ParameterBinding(\"path.orderId\", \"orderId\", true)"));
         assertTrue(clientContent.contains("new ParameterBinding(\"query.status\", \"status\", false)"));
-        assertTrue(clientContent.contains("new BodyField(\"metadata.channel\", false, false, false)"));
-        assertTrue(clientContent.contains("new BodyField(\"notes\", false, false, false)"));
+        assertTrue(clientContent.contains("new BodyField(\"metadata.channel\", false, false, false, false)"));
+        assertTrue(clientContent.contains("new BodyField(\"notes\", false, false, false, false)"));
         assertTrue(clientContent.contains("response.put(\"status\", \"NO_CONTENT\")"));
         assertTrue(clientContent.contains("requestFactory.setConnectTimeout(properties.getConnectTimeoutMs())"));
         assertTrue(clientContent.contains("requestFactory.setReadTimeout(properties.getReadTimeoutMs())"));
@@ -310,7 +310,7 @@ class SpringBootMcpProjectGeneratorTest {
                 "src/main/java/dev/markozivkovic/generated/orders/client/UpstreamApiClient.java");
         String clientContent = Files.readString(client);
 
-        assertTrue(clientContent.contains("new BodyField(\"body\", true, false, true)"));
+        assertTrue(clientContent.contains("new BodyField(\"body\", true, false, true, false)"));
         assertTrue(clientContent.contains("BodyPayload bodyPayload = buildRequestBody("));
         assertTrue(clientContent.contains("if (!bodyPayload.hasBody()) {"));
         assertTrue(clientContent.contains("request.contentType(MediaType.APPLICATION_JSON).body(bodyPayload.value()).retrieve()"));
@@ -364,6 +364,8 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(content.contains("profile.nickname (string, source=responseBody"));
         assertTrue(content.contains("events.item.code (string, source=responseBody"));
         assertTrue(clientContent.contains("this.restClient.patch().uri(uri)"));
+        assertTrue(clientContent.contains("new BodyField(\"changes.status\", false, false, false, true)"));
+        assertTrue(clientContent.contains("if (field.partialUpdate() && provided) {"));
     }
 
     private GeneratorSpec specWithCrudTools() {

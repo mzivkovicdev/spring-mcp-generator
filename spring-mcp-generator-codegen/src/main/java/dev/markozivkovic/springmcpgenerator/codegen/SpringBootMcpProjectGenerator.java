@@ -283,7 +283,7 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
                                 + ", which is not supported by generated runtime delegation in this iteration."
                                 + " Supported requestBody HTTP methods: " + SUPPORTED_RUNTIME_REQUEST_BODY_METHODS_TEXT + ".");
                     }
-                    bodyFields.add(toClientBodyField(field));
+                    bodyFields.add(toClientBodyField(field, method));
                 }
                 case "argument" -> {
                     if (!SUPPORTED_RUNTIME_REQUEST_BODY_METHODS.contains(method)) {
@@ -292,7 +292,7 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
                                 + ", which is not supported by generated runtime delegation in this iteration."
                                 + " Supported argument HTTP methods: " + SUPPORTED_RUNTIME_REQUEST_BODY_METHODS_TEXT + ".");
                     }
-                    bodyFields.add(toClientBodyField(field));
+                    bodyFields.add(toClientBodyField(field, method));
                 }
                 default -> throw new GeneratorValidationException("Unexpected input source '" + source
                         + "' for operation " + tool.operationId() + ".");
@@ -448,8 +448,14 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
      * @param field the canonical schema field to transform
      * @return the transformed client body field template model
      */
-    private ClientBodyFieldTemplateModel toClientBodyField(final SchemaField field) {
-        return new ClientBodyFieldTemplateModel(field.name(), field.required(), field.nullable(), field.rootValue());
+    private ClientBodyFieldTemplateModel toClientBodyField(final SchemaField field, final String method) {
+        return new ClientBodyFieldTemplateModel(
+                field.name(),
+                field.required(),
+                field.nullable(),
+                field.rootValue(),
+                "PATCH".equals(method)
+        );
     }
 
     private ClientHeaderTemplateModel toClientHeaderField(final SchemaField field, final String operationId) {
@@ -532,6 +538,12 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
     public record ClientHeaderTemplateModel(String inputName, String headerName, boolean required) {
     }
 
-    public record ClientBodyFieldTemplateModel(String inputName, boolean required, boolean nullable, boolean rootValue) {
+    public record ClientBodyFieldTemplateModel(
+            String inputName,
+            boolean required,
+            boolean nullable,
+            boolean rootValue,
+            boolean partialUpdate
+    ) {
     }
 }

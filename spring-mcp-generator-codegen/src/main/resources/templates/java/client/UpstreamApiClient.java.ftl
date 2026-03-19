@@ -84,7 +84,7 @@ public class UpstreamApiClient {
 <#elseif tool.httpMethod == "POST" || tool.httpMethod == "PUT" || tool.httpMethod == "PATCH">
         BodyPayload bodyPayload = buildRequestBody(
                 input,
-                List.of(<#list tool.bodyFields as field>new BodyField("${field.inputName?j_string}", ${field.required?c}, ${field.nullable?c}, ${field.rootValue?c})<#if field_has_next>, </#if></#list>)
+                List.of(<#list tool.bodyFields as field>new BodyField("${field.inputName?j_string}", ${field.required?c}, ${field.nullable?c}, ${field.rootValue?c}, ${field.partialUpdate?c})<#if field_has_next>, </#if></#list>)
         );
 
         RestClient.RequestBodySpec request = <#if tool.httpMethod == "POST">this.restClient.post().uri(uri)<#elseif tool.httpMethod == "PUT">this.restClient.put().uri(uri)<#else>this.restClient.patch().uri(uri)</#if>;
@@ -186,10 +186,14 @@ public class UpstreamApiClient {
 
         Map<String, Object> body = new LinkedHashMap<>();
         for (BodyField field : bodyFields) {
+            boolean provided = input.containsKey(field.inputName());
             Object value = field.required()
                     ? requireInput(input, field.inputName(), field.nullable())
                     : input.get(field.inputName());
             if (value == null) {
+                if (field.partialUpdate() && provided) {
+                    putNestedBodyValue(body, field.inputName(), null);
+                }
                 continue;
             }
             putNestedBodyValue(body, field.inputName(), value);
@@ -263,6 +267,6 @@ public class UpstreamApiClient {
     private record BodyPayload(boolean hasBody, Object value) {
     }
 
-    private record BodyField(String inputName, boolean required, boolean nullable, boolean rootValue) {
+    private record BodyField(String inputName, boolean required, boolean nullable, boolean rootValue, boolean partialUpdate) {
     }
 }

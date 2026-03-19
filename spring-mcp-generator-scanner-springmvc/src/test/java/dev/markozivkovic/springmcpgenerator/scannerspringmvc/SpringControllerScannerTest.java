@@ -205,6 +205,36 @@ class SpringControllerScannerTest {
     }
 
     @Test
+    void treatsPatchRequestBodyAsPartialUpdateEvenWhenRequestBodyIsMarkedRequired() {
+        SpringControllerScanner scanner = new SpringControllerScanner();
+
+        List<ToolDefinition> tools = scanner.scanControllerClasses(List.of(PatchRequiredBodyController.class));
+        assertEquals(1, tools.size());
+
+        ToolDefinition patch = tools.get(0);
+        Map<String, SchemaField> inputFields = patch.inputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+
+        assertEquals("PATCH", patch.httpMethod());
+        assertTrue(inputFields.get("path.id").required());
+        assertTrue(!inputFields.get("changes.status").required());
+        assertTrue(!inputFields.get("changes.reason").required());
+    }
+
+    @Test
+    void failsClearlyForUnsupportedPatchMapRequestBodyShape() {
+        SpringControllerScanner scanner = new SpringControllerScanner();
+
+        GeneratorValidationException ex = assertThrows(
+                GeneratorValidationException.class,
+                () -> scanner.scanControllerClasses(List.of(UnsupportedPatchMapBodyController.class))
+        );
+
+        assertTrue(ex.getMessage().contains("PATCH request body must be an object DTO"));
+        assertTrue(ex.getMessage().contains("JSON Patch arrays/maps"));
+    }
+
+    @Test
     void failsClearlyForUnsupportedParameterizedResponseFieldType() {
         SpringControllerScanner scanner = new SpringControllerScanner();
 
@@ -385,6 +415,41 @@ class SpringControllerScannerTest {
 
     static class AuditEvent {
         String code;
+    }
+
+    @RestController
+    @RequestMapping("/orders")
+    static class PatchRequiredBodyController {
+
+        @PatchMapping("/{id}")
+        public String patch(
+                @PathVariable("id") String id,
+                @RequestBody(required = true) RequiredPatchRequest request
+        ) {
+            return "ok";
+        }
+    }
+
+    static class RequiredPatchRequest {
+        RequiredChanges changes;
+    }
+
+    static class RequiredChanges {
+        String status;
+        String reason;
+    }
+
+    @RestController
+    @RequestMapping("/orders")
+    static class UnsupportedPatchMapBodyController {
+
+        @PatchMapping("/{id}")
+        public String patch(
+                @PathVariable("id") String id,
+                @RequestBody Map<String, Object> patch
+        ) {
+            return "bad";
+        }
     }
 
     @RestController

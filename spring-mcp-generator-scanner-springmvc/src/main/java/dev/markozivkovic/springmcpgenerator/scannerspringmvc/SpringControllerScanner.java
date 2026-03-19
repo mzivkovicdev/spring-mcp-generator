@@ -400,6 +400,9 @@ public class SpringControllerScanner {
                     throw unsupported(controllerClass, method,
                             "@RequestBody on " + mapping.httpMethod() + " methods is unsupported in this iteration.");
                 }
+                if ("PATCH".equals(mapping.httpMethod())) {
+                    validatePatchRequestBodyType(parameter.getParameterizedType(), controllerClass, method);
+                }
 
                 boolean requestBodyRequired = !"PATCH".equals(mapping.httpMethod()) && requestBody.required();
                 fields.addAll(mapRequestBodyFields(parameter.getParameterizedType(), requestBodyRequired, controllerClass, method));
@@ -524,6 +527,57 @@ public class SpringControllerScanner {
 
         throw unsupported(controllerClass, method,
                 "Unsupported request body type shape: " + bodyType.getTypeName());
+    }
+
+    private void validatePatchRequestBodyType(
+            Type bodyType,
+            Class<?> controllerClass,
+            Method method
+    ) {
+        Type effectiveType = bodyType;
+        if (effectiveType instanceof ParameterizedType parameterizedType) {
+            Type raw = parameterizedType.getRawType();
+            if (raw instanceof Class<?> rawClass && Optional.class.isAssignableFrom(rawClass)) {
+                effectiveType = parameterizedType.getActualTypeArguments()[0];
+            }
+        }
+
+        if (effectiveType instanceof ParameterizedType parameterizedType) {
+            Type raw = parameterizedType.getRawType();
+            if (raw instanceof Class<?> rawClass
+                    && (List.class.isAssignableFrom(rawClass) || Map.class.isAssignableFrom(rawClass))) {
+                throw unsupported(controllerClass, method,
+                        "PATCH request body must be an object DTO for partial-update mapping in this iteration."
+                                + " Non-object PATCH payloads (for example JSON Patch arrays/maps) are unsupported.");
+            }
+            throw unsupported(controllerClass, method,
+                    "Unsupported generic request body type for PATCH partial-update mapping: " + effectiveType.getTypeName());
+        }
+
+        if (!(effectiveType instanceof Class<?> bodyClass)) {
+            throw unsupported(controllerClass, method,
+                    "Unsupported request body type for PATCH partial-update mapping: " + effectiveType.getTypeName());
+        }
+
+        if (isMultipartType(bodyClass)) {
+            throw unsupported(controllerClass, method,
+                    "Multipart/file upload request bodies are unsupported in this iteration.");
+        }
+        if (bodyClass.isArray() || Map.class.isAssignableFrom(bodyClass) || List.class.isAssignableFrom(bodyClass)) {
+            throw unsupported(controllerClass, method,
+                    "PATCH request body must be an object DTO for partial-update mapping in this iteration."
+                            + " Non-object PATCH payloads (for example JSON Patch arrays/maps) are unsupported.");
+        }
+        if (tryPrimitiveSchemaType(bodyClass) != null) {
+            throw unsupported(controllerClass, method,
+                    "PATCH request body must be an object DTO for partial-update mapping in this iteration."
+                            + " Primitive PATCH payloads are unsupported.");
+        }
+        if (bodyClass.getName().startsWith("java.")) {
+            throw unsupported(controllerClass, method,
+                    "PATCH request body must be an object DTO for partial-update mapping in this iteration."
+                            + " Generic java.* object payloads are unsupported.");
+        }
     }
 
     private void flattenBodyObjectType(

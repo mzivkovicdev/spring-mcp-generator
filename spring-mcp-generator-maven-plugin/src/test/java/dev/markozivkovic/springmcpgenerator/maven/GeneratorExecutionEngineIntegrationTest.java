@@ -702,9 +702,9 @@ class GeneratorExecutionEngineIntegrationTest {
 
         String clientContent = Files.readString(client);
         String handlerContent = Files.readString(handler);
-        assertTrue(clientContent.contains("new BodyField(\"details\", true, false, false)"));
-        assertTrue(clientContent.contains("new BodyField(\"users\", true, false, false)"));
-        assertTrue(clientContent.contains("new BodyField(\"profile.manufacturer.contact.email\", true, false, false)"));
+        assertTrue(clientContent.contains("new BodyField(\"details\", true, false, false, false)"));
+        assertTrue(clientContent.contains("new BodyField(\"users\", true, false, false, false)"));
+        assertTrue(clientContent.contains("new BodyField(\"profile.manufacturer.contact.email\", true, false, false, false)"));
         assertTrue(handlerContent.contains("details (array<object>, source=requestBody, required=true, itemType=object"));
         assertTrue(handlerContent.contains("users (array<object>, source=requestBody, required=true, itemType=object"));
 
@@ -774,7 +774,7 @@ class GeneratorExecutionEngineIntegrationTest {
                 "src/main/java/dev/markozivkovic/generated/bulkevents/client/UpstreamApiClient.java");
         assertTrue(Files.exists(client));
         String clientContent = Files.readString(client);
-        assertTrue(clientContent.contains("new BodyField(\"body\", true, false, true)"));
+        assertTrue(clientContent.contains("new BodyField(\"body\", true, false, true, false)"));
 
         writeGeneratedTopLevelArrayRequestBodyRuntimeFlowTest(output, "dev.markozivkovic.generated.bulkevents");
 

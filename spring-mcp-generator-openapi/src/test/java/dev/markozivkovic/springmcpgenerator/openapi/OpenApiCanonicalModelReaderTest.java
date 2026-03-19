@@ -1390,6 +1390,99 @@ class OpenApiCanonicalModelReaderTest {
         assertTrue(!outputFields.get("roles.item.level").required());
     }
 
+    @Test
+    void treatsPatchRequestBodyObjectFieldsAsOptionalForPartialUpdateSemantics() throws Exception {
+        Path openApi = tempDir.resolve("patch-required-openapi.yaml");
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: Accounts API
+                  version: 1.0.0
+                paths:
+                  /accounts/{id}:
+                    patch:
+                      operationId: patchAccount
+                      parameters:
+                        - name: id
+                          in: path
+                          required: true
+                          schema:
+                            type: string
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              type: object
+                              required: [displayName, preferences]
+                              properties:
+                                displayName:
+                                  type: string
+                                preferences:
+                                  type: object
+                                  required: [locale]
+                                  properties:
+                                    locale:
+                                      type: string
+                      responses:
+                        '200':
+                          description: Updated
+                          content:
+                            application/json:
+                              schema:
+                                type: object
+                """);
+
+        GeneratorSpec spec = new OpenApiCanonicalModelReader().read(openApi, null, defaults());
+        ToolDefinition tool = spec.mcpServerSpec().tools().get(0);
+        Map<String, SchemaField> inputFields = tool.inputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+
+        assertTrue(inputFields.get("path.id").required());
+        assertTrue(!inputFields.get("displayName").required());
+        assertTrue(!inputFields.get("preferences.locale").required());
+    }
+
+    @Test
+    void failsClearlyForPatchRequestBodyWithNonObjectShape() throws Exception {
+        Path openApi = tempDir.resolve("patch-array-openapi.yaml");
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: Accounts API
+                  version: 1.0.0
+                paths:
+                  /accounts/{id}:
+                    patch:
+                      operationId: patchAccount
+                      parameters:
+                        - name: id
+                          in: path
+                          required: true
+                          schema:
+                            type: string
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              type: array
+                              items:
+                                type: string
+                      responses:
+                        '200':
+                          description: Updated
+                """);
+
+        GeneratorValidationException ex = assertThrows(
+                GeneratorValidationException.class,
+                () -> new OpenApiCanonicalModelReader().read(openApi, null, defaults())
+        );
+
+        assertTrue(ex.getMessage().contains("PATCH requestBody"));
+        assertTrue(ex.getMessage().contains("object schema"));
+    }
+
     private String minimalOpenApi() {
         return """
                 openapi: 3.0.3
