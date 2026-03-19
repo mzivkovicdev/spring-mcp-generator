@@ -976,11 +976,161 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
             String context
     ) {
         Schema<?> resolvedSchema = resolveSchemaReferenceSchema(schema, componentSchemas, context);
-        validateUnsupportedSchemaCompositions(resolvedSchema, context);
-        if (resolvedSchema.getAllOf() == null || resolvedSchema.getAllOf().isEmpty()) {
-            return resolvedSchema;
+        Schema<?> normalizedSchema = normalizeSupportedSchemaCompositions(resolvedSchema, componentSchemas, context);
+        validateUnsupportedSchemaCompositions(normalizedSchema, context);
+        if (normalizedSchema.getAllOf() == null || normalizedSchema.getAllOf().isEmpty()) {
+            return normalizedSchema;
         }
-        return flattenSupportedAllOfSchema(resolvedSchema, componentSchemas, context);
+        return flattenSupportedAllOfSchema(normalizedSchema, componentSchemas, context);
+    }
+
+    private Schema<?> normalizeSupportedSchemaCompositions(
+            Schema<?> schema,
+            Map<String, Schema<?>> componentSchemas,
+            String context
+    ) {
+        if (schema == null) {
+            return null;
+        }
+        boolean hasOneOf = schema.getOneOf() != null && !schema.getOneOf().isEmpty();
+        boolean hasAnyOf = schema.getAnyOf() != null && !schema.getAnyOf().isEmpty();
+
+        if (hasOneOf && hasAnyOf) {
+            throw new GeneratorValidationException("Schema for " + context
+                    + " uses both oneOf and anyOf, which is unsupported in this iteration.");
+        }
+
+        if (hasOneOf) {
+            return unwrapSingleBranchComposition(
+                    schema,
+                    schema.getOneOf(),
+                    "oneOf",
+                    componentSchemas,
+                    context
+            );
+        }
+
+        if (hasAnyOf) {
+            return unwrapSingleBranchComposition(
+                    schema,
+                    schema.getAnyOf(),
+                    "anyOf",
+                    componentSchemas,
+                    context
+            );
+        }
+
+        return schema;
+    }
+
+    private Schema<?> unwrapSingleBranchComposition(
+            Schema<?> parentSchema,
+            List<?> branches,
+            String keyword,
+            Map<String, Schema<?>> componentSchemas,
+            String context
+    ) {
+        if (parentSchema.getDiscriminator() != null) {
+            throw new GeneratorValidationException("discriminator-based schema composition is unsupported for "
+                    + context + " in this iteration.");
+        }
+
+        List<Schema<?>> nonNullBranches = new ArrayList<>();
+        boolean hasNullBranch = false;
+
+        for (int index = 0; index < branches.size(); index++) {
+            Object branchValue = branches.get(index);
+            if (!(branchValue instanceof Schema<?> branchSchema)) {
+                throw new GeneratorValidationException(keyword + " contains null entry for " + context + ".");
+            }
+
+            String branchContext = context + " " + keyword + "[" + index + "]";
+            Schema<?> resolvedBranch = resolveSchemaReferenceSchema(branchSchema, componentSchemas, branchContext);
+            Schema<?> normalizedBranch = normalizeSupportedSchemaCompositions(resolvedBranch, componentSchemas, branchContext);
+            if (isExplicitNullSchema(normalizedBranch)) {
+                hasNullBranch = true;
+                continue;
+            }
+            nonNullBranches.add(normalizedBranch);
+        }
+
+        if (nonNullBranches.size() != 1) {
+            throw new GeneratorValidationException(keyword + " is unsupported for " + context
+                    + " in this iteration unless it contains exactly one non-null branch"
+                    + " (optionally with a null branch for nullable semantics).");
+        }
+
+        Schema<?> branch = nonNullBranches.get(0);
+        Schema<?> merged = copySchema(branch);
+        if (hasNullBranch || Boolean.TRUE.equals(parentSchema.getNullable())) {
+            merged.setNullable(true);
+        }
+        if (!safe(parentSchema.getDescription()).isBlank() && safe(merged.getDescription()).isBlank()) {
+            merged.setDescription(safe(parentSchema.getDescription()));
+        }
+        return merged;
+    }
+
+    private boolean isExplicitNullSchema(Schema<?> schema) {
+        if (schema == null) {
+            return false;
+        }
+
+        String type = safe(schema.getType()).toLowerCase(Locale.ROOT);
+        if ("null".equals(type)) {
+            return true;
+        }
+        if (schema.getTypes() == null || schema.getTypes().isEmpty()) {
+            return false;
+        }
+
+        Set<String> normalizedTypes = schema.getTypes().stream()
+                .filter(Objects::nonNull)
+                .map(value -> value.trim().toLowerCase(Locale.ROOT))
+                .filter(value -> !value.isBlank())
+                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+        return normalizedTypes.size() == 1 && normalizedTypes.contains("null");
+    }
+
+    private Schema<?> copySchema(Schema<?> source) {
+        Schema<Object> copy = new Schema<>();
+        copy.setType(source.getType());
+        if (source.getTypes() != null) {
+            copy.setTypes(new LinkedHashSet<>(source.getTypes()));
+        }
+        copy.setDescription(source.getDescription());
+        copy.setFormat(source.getFormat());
+        copy.setNullable(source.getNullable());
+        copy.setTitle(source.getTitle());
+        copy.setName(source.getName());
+        copy.set$ref(source.get$ref());
+        copy.setDefault(source.getDefault());
+        copy.setExample(source.getExample());
+        copy.setDeprecated(source.getDeprecated());
+        copy.setReadOnly(source.getReadOnly());
+        copy.setWriteOnly(source.getWriteOnly());
+        copy.setXml(source.getXml());
+        copy.setExternalDocs(source.getExternalDocs());
+        copy.setAdditionalProperties(source.getAdditionalProperties());
+        copy.setDiscriminator(source.getDiscriminator());
+        copy.setNot(source.getNot());
+        if (source.getProperties() != null) {
+            copy.setProperties(new LinkedHashMap<>(source.getProperties()));
+        }
+        if (source.getRequired() != null) {
+            copy.setRequired(new ArrayList<>(source.getRequired()));
+        }
+        copy.setItems(source.getItems());
+        if (source.getAllOf() != null) {
+            copy.setAllOf(new ArrayList<>(source.getAllOf()));
+        }
+        if (source.getOneOf() != null) {
+            copy.setOneOf(new ArrayList<>(source.getOneOf()));
+        }
+        if (source.getAnyOf() != null) {
+            copy.setAnyOf(new ArrayList<>(source.getAnyOf()));
+        }
+        return copy;
     }
 
     private Schema<?> flattenSupportedAllOfSchema(
@@ -1019,10 +1169,11 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
             }
 
             Schema<?> resolvedEntry = resolveSchemaReferenceSchema(allOfEntry, componentSchemas, entryContext);
-            validateUnsupportedSchemaCompositions(resolvedEntry, entryContext);
-            Schema<?> flattenedEntry = (resolvedEntry.getAllOf() == null || resolvedEntry.getAllOf().isEmpty())
-                    ? resolvedEntry
-                    : flattenSupportedAllOfSchema(resolvedEntry, componentSchemas, entryContext);
+            Schema<?> normalizedEntry = normalizeSupportedSchemaCompositions(resolvedEntry, componentSchemas, entryContext);
+            validateUnsupportedSchemaCompositions(normalizedEntry, entryContext);
+            Schema<?> flattenedEntry = (normalizedEntry.getAllOf() == null || normalizedEntry.getAllOf().isEmpty())
+                    ? normalizedEntry
+                    : flattenSupportedAllOfSchema(normalizedEntry, componentSchemas, entryContext);
 
             String entryType = inferSchemaTypeForComposition(flattenedEntry, entryContext);
             if (!"object".equals(entryType)) {
@@ -1120,11 +1271,17 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
     }
 
     private void validateUnsupportedSchemaCompositions(Schema<?> schema, String context) {
+        if (schema.getDiscriminator() != null) {
+            throw new GeneratorValidationException("discriminator-based schema composition is unsupported for "
+                    + context + " in this iteration.");
+        }
         if (schema.getOneOf() != null && !schema.getOneOf().isEmpty()) {
-            throw new GeneratorValidationException("oneOf is unsupported for " + context + " in v1.");
+            throw new GeneratorValidationException("oneOf is unsupported for " + context
+                    + " in this iteration unless it can be reduced to one non-null branch.");
         }
         if (schema.getAnyOf() != null && !schema.getAnyOf().isEmpty()) {
-            throw new GeneratorValidationException("anyOf is unsupported for " + context + " in v1.");
+            throw new GeneratorValidationException("anyOf is unsupported for " + context
+                    + " in this iteration unless it can be reduced to one non-null branch.");
         }
         if (schema.getNot() != null) {
             throw new GeneratorValidationException("not schema is unsupported for " + context + " in v1.");

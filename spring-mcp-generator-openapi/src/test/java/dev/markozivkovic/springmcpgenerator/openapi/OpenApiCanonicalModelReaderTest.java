@@ -764,6 +764,68 @@ class OpenApiCanonicalModelReaderTest {
     }
 
     @Test
+    void supportsSingleBranchNullableOneOfAndAnyOfWrappers() throws Exception {
+        Path openApi = tempDir.resolve("openapi-single-branch-composition.yaml");
+        Files.writeString(openApi, """
+                openapi: 3.1.0
+                info:
+                  title: Nullable Composition API
+                  version: 1.0.0
+                paths:
+                  /orders:
+                    post:
+                      operationId: createOrder
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              type: object
+                              required: [nickname]
+                              properties:
+                                nickname:
+                                  oneOf:
+                                    - type: string
+                                    - type: "null"
+                                age:
+                                  anyOf:
+                                    - type: integer
+                                    - type: "null"
+                      responses:
+                        '200':
+                          description: OK
+                          content:
+                            application/json:
+                              schema:
+                                type: object
+                                required: [status]
+                                properties:
+                                  status:
+                                    anyOf:
+                                      - type: string
+                                      - type: "null"
+                """);
+
+        GeneratorSpec spec = new OpenApiCanonicalModelReader().read(openApi, null, defaults());
+        ToolDefinition tool = spec.mcpServerSpec().tools().get(0);
+
+        Map<String, SchemaField> inputFields = tool.inputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+        assertEquals("string", inputFields.get("nickname").type());
+        assertTrue(inputFields.get("nickname").required());
+        assertTrue(inputFields.get("nickname").nullable());
+        assertEquals("integer", inputFields.get("age").type());
+        assertTrue(!inputFields.get("age").required());
+        assertTrue(inputFields.get("age").nullable());
+
+        Map<String, SchemaField> outputFields = tool.outputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+        assertEquals("string", outputFields.get("status").type());
+        assertTrue(outputFields.get("status").required());
+        assertTrue(outputFields.get("status").nullable());
+    }
+
+    @Test
     void supportsAllOfObjectFlatteningForRequestAndResponseSchemas() throws Exception {
         Path openApi = tempDir.resolve("openapi-allof-flattening.yaml");
         Files.writeString(openApi, """
@@ -1021,6 +1083,59 @@ class OpenApiCanonicalModelReaderTest {
         );
 
         assertTrue(ex.getMessage().contains("not schema"));
+    }
+
+    @Test
+    void failsOnDiscriminatorBasedCompositionShape() throws Exception {
+        Path openApi = tempDir.resolve("openapi-discriminator.yaml");
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: Discriminator API
+                  version: 1.0.0
+                paths:
+                  /orders:
+                    post:
+                      operationId: createOrder
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              oneOf:
+                                - $ref: '#/components/schemas/Cat'
+                                - $ref: '#/components/schemas/Dog'
+                              discriminator:
+                                propertyName: kind
+                      responses:
+                        '201':
+                          description: Created
+                components:
+                  schemas:
+                    Cat:
+                      type: object
+                      required: [kind]
+                      properties:
+                        kind:
+                          type: string
+                        name:
+                          type: string
+                    Dog:
+                      type: object
+                      required: [kind]
+                      properties:
+                        kind:
+                          type: string
+                        barkVolume:
+                          type: integer
+                """);
+
+        GeneratorValidationException ex = assertThrows(
+                GeneratorValidationException.class,
+                () -> new OpenApiCanonicalModelReader().read(openApi, null, defaults())
+        );
+
+        assertTrue(ex.getMessage().contains("discriminator"));
     }
 
     @Test
