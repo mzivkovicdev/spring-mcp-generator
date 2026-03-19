@@ -798,7 +798,9 @@ class GeneratorExecutionEngineIntegrationTest {
                 import %1$s.governance.DefaultToolAuthorizer;
                 import %1$s.governance.InMemoryToolRateLimiter;
                 import %1$s.governance.LoggingToolAuditHook;
+                import %1$s.governance.ToolAuditEvent;
                 import %1$s.governance.ToolAuditHook;
+                import %1$s.governance.ToolAuditSink;
                 import %1$s.governance.ToolAuthorizer;
                 import %1$s.governance.ToolGovernanceException;
                 import %1$s.governance.ToolInvocationGovernance;
@@ -814,6 +816,7 @@ class GeneratorExecutionEngineIntegrationTest {
                 import java.io.OutputStream;
                 import java.net.InetSocketAddress;
                 import java.nio.charset.StandardCharsets;
+                import java.util.ArrayList;
                 import java.util.LinkedHashMap;
                 import java.util.List;
                 import java.util.Locale;
@@ -866,7 +869,7 @@ class GeneratorExecutionEngineIntegrationTest {
                         governance = new ToolInvocationGovernance(
                                 new DefaultToolAuthorizer(),
                                 new InMemoryToolRateLimiter(),
-                                new LoggingToolAuditHook()
+                                new LoggingToolAuditHook(event -> { })
                         );
                     }
 
@@ -1038,6 +1041,78 @@ class GeneratorExecutionEngineIntegrationTest {
                         assertEquals("4111111111111111", input.get("creditCardNumber"));
                     }
 
+                    @Test
+                    void loggingAuditHookEmitsMaskedEventsToSink() {
+                        CapturingAuditSink sink = new CapturingAuditSink();
+                        LoggingToolAuditHook hook = new LoggingToolAuditHook(sink);
+                        ToolRegistration registration = new ToolRegistration(
+                                "orders_create",
+                                "Create order",
+                                "POST",
+                                "/orders",
+                                true,
+                                true,
+                                "public",
+                                List.of("orders"),
+                                false,
+                                true,
+                                List.of("credentials.password"),
+                                null
+                        );
+                        Map<String, Object> input = Map.of(
+                                "credentials.password", "secret",
+                                "customerId", "cust-1"
+                        );
+
+                        hook.onInvocationStart(registration, input);
+                        hook.onInvocationSuccess(registration, input, Map.of("id", "ord-1", "status", "CREATED"));
+                        hook.onInvocationFailure(registration, input, new IllegalStateException("boom"));
+
+                        assertEquals(3, sink.events.size());
+
+                        ToolAuditEvent startEvent = sink.events.get(0);
+                        ToolAuditEvent successEvent = sink.events.get(1);
+                        ToolAuditEvent failureEvent = sink.events.get(2);
+
+                        assertEquals(ToolAuditEvent.Outcome.START, startEvent.outcome());
+                        assertEquals("***", startEvent.maskedInput().get("credentials.password"));
+
+                        assertEquals(ToolAuditEvent.Outcome.SUCCESS, successEvent.outcome());
+                        assertTrue(successEvent.outputKeys().contains("id"));
+                        assertTrue(successEvent.outputKeys().contains("status"));
+
+                        assertEquals(ToolAuditEvent.Outcome.FAILURE, failureEvent.outcome());
+                        assertEquals("IllegalStateException", failureEvent.errorType());
+                        assertEquals("boom", failureEvent.errorMessage());
+                    }
+
+                    @Test
+                    void loggingAuditHookSkipsAuditWhenToolAuditDisabled() {
+                        CapturingAuditSink sink = new CapturingAuditSink();
+                        LoggingToolAuditHook hook = new LoggingToolAuditHook(sink);
+                        ToolRegistration registration = new ToolRegistration(
+                                "orders_list",
+                                "List orders",
+                                "GET",
+                                "/orders",
+                                true,
+                                true,
+                                "public",
+                                List.of("orders"),
+                                false,
+                                false,
+                                List.of(),
+                                null
+                        );
+                        Map<String, Object> input = Map.of("query.status", "OPEN");
+
+                        hook.onInvocationStart(registration, input);
+                        hook.onInvocationSuccess(registration, input, Map.of("status", "ok"));
+                        hook.onInvocationFailure(registration, input, new IllegalStateException("ignored"));
+
+                        assertEquals(0, sink.events.size());
+                    }
+
                     private ToolAuthorizer noOpAuthorizer() {
                         return (registration, input) -> {
                         };
@@ -1075,6 +1150,15 @@ class GeneratorExecutionEngineIntegrationTest {
                             failureCount.incrementAndGet();
                             lastFailureInput.clear();
                             lastFailureInput.putAll(input);
+                        }
+                    }
+
+                    private static final class CapturingAuditSink implements ToolAuditSink {
+                        private final List<ToolAuditEvent> events = new ArrayList<>();
+
+                        @Override
+                        public void write(ToolAuditEvent event) {
+                            events.add(event);
                         }
                     }
 
@@ -1165,7 +1249,7 @@ class GeneratorExecutionEngineIntegrationTest {
                         governance = new ToolInvocationGovernance(
                                 new DefaultToolAuthorizer(),
                                 new InMemoryToolRateLimiter(),
-                                new LoggingToolAuditHook()
+                                new LoggingToolAuditHook(event -> { })
                         );
                     }
 
@@ -1476,7 +1560,7 @@ class GeneratorExecutionEngineIntegrationTest {
                         governance = new ToolInvocationGovernance(
                                 new DefaultToolAuthorizer(),
                                 new InMemoryToolRateLimiter(),
-                                new LoggingToolAuditHook()
+                                new LoggingToolAuditHook(event -> { })
                         );
                     }
 
@@ -1578,7 +1662,7 @@ class GeneratorExecutionEngineIntegrationTest {
                         governance = new ToolInvocationGovernance(
                                 new DefaultToolAuthorizer(),
                                 new InMemoryToolRateLimiter(),
-                                new LoggingToolAuditHook()
+                                new LoggingToolAuditHook(event -> { })
                         );
                     }
 
@@ -1708,7 +1792,7 @@ class GeneratorExecutionEngineIntegrationTest {
                         governance = new ToolInvocationGovernance(
                                 new DefaultToolAuthorizer(),
                                 new InMemoryToolRateLimiter(),
-                                new LoggingToolAuditHook()
+                                new LoggingToolAuditHook(event -> { })
                         );
                     }
 

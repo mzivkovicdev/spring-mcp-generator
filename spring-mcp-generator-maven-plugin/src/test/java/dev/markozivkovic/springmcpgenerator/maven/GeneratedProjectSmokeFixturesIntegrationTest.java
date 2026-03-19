@@ -181,6 +181,12 @@ class GeneratedProjectSmokeFixturesIntegrationTest {
                 "Fixture '" + fixtureName + "' did not generate ToolGovernanceException class.");
         assertTrue(Files.exists(javaFile(output, basePackage, "governance/AuditMasking.java")),
                 "Fixture '" + fixtureName + "' did not generate AuditMasking helper.");
+        assertTrue(Files.exists(javaFile(output, basePackage, "governance/ToolAuditEvent.java")),
+                "Fixture '" + fixtureName + "' did not generate ToolAuditEvent model.");
+        assertTrue(Files.exists(javaFile(output, basePackage, "governance/ToolAuditSink.java")),
+                "Fixture '" + fixtureName + "' did not generate ToolAuditSink contract.");
+        assertTrue(Files.exists(javaFile(output, basePackage, "governance/JsonLinesFileToolAuditSink.java")),
+                "Fixture '" + fixtureName + "' did not generate default persistent audit sink.");
 
         for (String handlerClass : handlerClasses) {
             assertTrue(Files.exists(javaFile(output, basePackage, "tools/" + handlerClass + ".java")),

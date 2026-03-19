@@ -47,6 +47,9 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/ToolGovernanceException.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/AuditMasking.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/DefaultToolAuthorizer.java")));
+        assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/ToolAuditEvent.java")));
+        assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/ToolAuditSink.java")));
+        assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/JsonLinesFileToolAuditSink.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/LoggingToolAuditHook.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/InMemoryToolRateLimiter.java")));
 
@@ -69,6 +72,12 @@ class SpringBootMcpProjectGeneratorTest {
                 "src/main/java/dev/markozivkovic/generated/orders/governance/ToolGovernanceException.java");
         final Path auditMasking = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/governance/AuditMasking.java");
+        final Path auditEvent = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/governance/ToolAuditEvent.java");
+        final Path auditSink = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/governance/ToolAuditSink.java");
+        final Path fileAuditSink = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/governance/JsonLinesFileToolAuditSink.java");
         final Path authorizer = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/governance/DefaultToolAuthorizer.java");
         final Path auditHook = tempDir.resolve(
@@ -88,6 +97,9 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(Files.exists(governance));
         assertTrue(Files.exists(governanceException));
         assertTrue(Files.exists(auditMasking));
+        assertTrue(Files.exists(auditEvent));
+        assertTrue(Files.exists(auditSink));
+        assertTrue(Files.exists(fileAuditSink));
         assertTrue(Files.exists(authorizer));
         assertTrue(Files.exists(auditHook));
         assertTrue(Files.exists(rateLimiter));
@@ -103,6 +115,9 @@ class SpringBootMcpProjectGeneratorTest {
         final String governanceContent = Files.readString(governance);
         final String governanceExceptionContent = Files.readString(governanceException);
         final String auditMaskingContent = Files.readString(auditMasking);
+        final String auditEventContent = Files.readString(auditEvent);
+        final String auditSinkContent = Files.readString(auditSink);
+        final String fileAuditSinkContent = Files.readString(fileAuditSink);
         final String authorizerContent = Files.readString(authorizer);
         final String auditHookContent = Files.readString(auditHook);
         final String rateLimiterContent = Files.readString(rateLimiter);
@@ -152,8 +167,15 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(governanceExceptionContent.contains("enum Reason"));
         assertTrue(governanceExceptionContent.contains("AUTH_REQUIRED"));
         assertTrue(authorizerContent.contains("ToolGovernanceException.authenticationRequired"));
+        assertTrue(auditEventContent.contains("enum Outcome"));
+        assertTrue(auditEventContent.contains("START"));
+        assertTrue(auditSinkContent.contains("void write(ToolAuditEvent event);"));
+        assertTrue(fileAuditSinkContent.contains("ConditionalOnMissingBean"));
+        assertTrue(fileAuditSinkContent.contains("generated.mcp.governance.audit.sink.file-path"));
+        assertTrue(fileAuditSinkContent.contains("Files.writeString"));
         assertTrue(auditHookContent.contains("AuditMasking.maskInput"));
-        assertTrue(auditHookContent.contains("event=FAILURE"));
+        assertTrue(auditHookContent.contains("ToolAuditEvent.Outcome.FAILURE"));
+        assertTrue(auditHookContent.contains("auditSink.write(event)"));
         assertTrue(auditMaskingContent.contains("applyPathMask"));
         assertTrue(rateLimiterContent.contains("ToolGovernanceException.rateLimitExceeded"));
 
@@ -161,6 +183,9 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(appConfigContent.contains("upstream:"));
         assertTrue(appConfigContent.contains("governance:"));
         assertTrue(appConfigContent.contains("enforcement-mode: basic-hooks"));
+        assertTrue(appConfigContent.contains("audit:"));
+        assertTrue(appConfigContent.contains("sink:"));
+        assertTrue(appConfigContent.contains("file-path: target/generated-mcp-audit/audit-events.jsonl"));
         assertTrue(appConfigContent.contains("base-url: http://localhost:8080"));
         assertTrue(appConfigContent.contains("connect-timeout-ms: 1000"));
         assertTrue(appConfigContent.contains("read-timeout-ms: 3000"));
