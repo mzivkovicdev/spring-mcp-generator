@@ -82,18 +82,18 @@ public class UpstreamApiClient {
         return toOutputMap(responseBody);
 </#if>
 <#elseif tool.httpMethod == "POST" || tool.httpMethod == "PUT" || tool.httpMethod == "PATCH">
-        Map<String, Object> requestBody = buildRequestBody(
+        BodyPayload bodyPayload = buildRequestBody(
                 input,
-                List.of(<#list tool.bodyFields as field>new BodyField("${field.inputName?j_string}", ${field.required?c})<#if field_has_next>, </#if></#list>)
+                List.of(<#list tool.bodyFields as field>new BodyField("${field.inputName?j_string}", ${field.required?c}, ${field.nullable?c}, ${field.rootValue?c})<#if field_has_next>, </#if></#list>)
         );
 
         RestClient.RequestBodySpec request = <#if tool.httpMethod == "POST">this.restClient.post().uri(uri)<#elseif tool.httpMethod == "PUT">this.restClient.put().uri(uri)<#else>this.restClient.patch().uri(uri)</#if>;
         applyHeaders(request, outboundHeaders);
         RestClient.ResponseSpec responseSpec;
-        if (requestBody.isEmpty()) {
+        if (!bodyPayload.hasBody()) {
             responseSpec = request.retrieve();
         } else {
-            responseSpec = request.contentType(MediaType.APPLICATION_JSON).body(requestBody).retrieve();
+            responseSpec = request.contentType(MediaType.APPLICATION_JSON).body(bodyPayload.value()).retrieve();
         }
 
 <#if tool.responseNoContent>
@@ -151,16 +151,53 @@ public class UpstreamApiClient {
         request.headers(httpHeaders -> headerBindings.forEach(httpHeaders::set));
     }
 
-    private Map<String, Object> buildRequestBody(Map<String, Object> input, List<BodyField> bodyFields) {
+    private BodyPayload buildRequestBody(Map<String, Object> input, List<BodyField> bodyFields) {
+        if (bodyFields.isEmpty()) {
+            return new BodyPayload(false, null);
+        }
+
+        BodyField rootField = null;
+        for (BodyField field : bodyFields) {
+            if (!field.rootValue()) {
+                continue;
+            }
+            rootField = field;
+            break;
+        }
+        if (rootField != null) {
+            if (bodyFields.size() != 1) {
+                throw new IllegalArgumentException(
+                        "Invalid generated body mapping: root requestBody field cannot be combined with nested body fields.");
+            }
+            if (!input.containsKey(rootField.inputName())) {
+                if (rootField.required()) {
+                    requireInput(input, rootField.inputName(), rootField.nullable());
+                }
+                return new BodyPayload(false, null);
+            }
+            Object rootValue = rootField.required()
+                    ? requireInput(input, rootField.inputName(), rootField.nullable())
+                    : input.get(rootField.inputName());
+            if (rootValue == null && !rootField.nullable()) {
+                return new BodyPayload(false, null);
+            }
+            return new BodyPayload(true, rootValue);
+        }
+
         Map<String, Object> body = new LinkedHashMap<>();
         for (BodyField field : bodyFields) {
-            Object value = field.required() ? requireInput(input, field.inputName()) : input.get(field.inputName());
+            Object value = field.required()
+                    ? requireInput(input, field.inputName(), field.nullable())
+                    : input.get(field.inputName());
             if (value == null) {
                 continue;
             }
             putNestedBodyValue(body, field.inputName(), value);
         }
-        return body;
+        if (body.isEmpty()) {
+            return new BodyPayload(false, null);
+        }
+        return new BodyPayload(true, body);
     }
 
     @SuppressWarnings("unchecked")
@@ -184,7 +221,14 @@ public class UpstreamApiClient {
     }
 
     private Object requireInput(Map<String, Object> input, String inputName) {
+        return requireInput(input, inputName, false);
+    }
+
+    private Object requireInput(Map<String, Object> input, String inputName, boolean nullable) {
         if (!input.containsKey(inputName) || input.get(inputName) == null) {
+            if (nullable && input.containsKey(inputName)) {
+                return null;
+            }
             throw new IllegalArgumentException("Missing required MCP tool input field: " + inputName);
         }
         return input.get(inputName);
@@ -216,6 +260,9 @@ public class UpstreamApiClient {
     private record HeaderBinding(String inputName, String headerName, boolean required) {
     }
 
-    private record BodyField(String inputName, boolean required) {
+    private record BodyPayload(boolean hasBody, Object value) {
+    }
+
+    private record BodyField(String inputName, boolean required, boolean nullable, boolean rootValue) {
     }
 }

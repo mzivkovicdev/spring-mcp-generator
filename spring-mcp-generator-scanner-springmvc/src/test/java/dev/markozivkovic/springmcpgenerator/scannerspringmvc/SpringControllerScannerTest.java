@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -214,6 +215,40 @@ class SpringControllerScannerTest {
         assertTrue(ex.getMessage().contains("payload"));
     }
 
+    @Test
+    void mapsNestedOptionalCollectionsAndMapsInRequestBody() {
+        SpringControllerScanner scanner = new SpringControllerScanner();
+
+        List<ToolDefinition> tools = scanner.scanControllerClasses(List.of(RichRequestController.class));
+        assertEquals(1, tools.size());
+
+        ToolDefinition tool = tools.get(0);
+        Map<String, SchemaField> fields = tool.inputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+
+        assertEquals("map<integer>", fields.get("counters").type());
+        assertTrue(fields.get("counters").required());
+        assertEquals("array<object>", fields.get("items").type());
+        assertTrue(fields.get("items").required());
+        assertEquals("map<array<object>>", fields.get("grouped").type());
+        assertTrue(fields.get("grouped").required());
+        assertEquals("string", fields.get("profile.nickname").type());
+        assertTrue(!fields.get("profile.nickname").required());
+    }
+
+    @Test
+    void failsClearlyForUnsupportedNonStringMapKeyInRequestBody() {
+        SpringControllerScanner scanner = new SpringControllerScanner();
+
+        GeneratorValidationException ex = assertThrows(
+                GeneratorValidationException.class,
+                () -> scanner.scanControllerClasses(List.of(UnsupportedMapKeyController.class))
+        );
+
+        assertTrue(ex.getMessage().contains("Unsupported map key type"));
+        assertTrue(ex.getMessage().contains("Supported map keys: String"));
+    }
+
     private GeneratorProjectSpec defaults() {
         return new GeneratorProjectSpec(
                 "dev.markozivkovic",
@@ -367,5 +402,30 @@ class SpringControllerScannerTest {
 
     static class GenericWrapper<T> {
         T value;
+    }
+
+    @RestController
+    static class RichRequestController {
+
+        @PostMapping("/rich")
+        public ResponseEntity<OrderResponse> create(@RequestBody RichRequest payload) {
+            return ResponseEntity.ok(new OrderResponse());
+        }
+    }
+
+    static class RichRequest {
+        Map<String, Integer> counters;
+        List<AuditEvent> items;
+        Map<String, List<AuditEvent>> grouped;
+        Optional<Profile> profile;
+    }
+
+    @RestController
+    static class UnsupportedMapKeyController {
+
+        @PostMapping("/invalid-map")
+        public String create(@RequestBody Map<Integer, String> payload) {
+            return "bad";
+        }
     }
 }

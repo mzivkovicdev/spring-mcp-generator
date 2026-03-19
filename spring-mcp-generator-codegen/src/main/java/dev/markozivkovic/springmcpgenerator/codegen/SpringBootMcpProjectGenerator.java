@@ -449,8 +449,7 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
      * @return the transformed client body field template model
      */
     private ClientBodyFieldTemplateModel toClientBodyField(final SchemaField field) {
-        
-        return new ClientBodyFieldTemplateModel(field.name(), field.required());
+        return new ClientBodyFieldTemplateModel(field.name(), field.required(), field.nullable(), field.rootValue());
     }
 
     private ClientHeaderTemplateModel toClientHeaderField(final SchemaField field, final String operationId) {
@@ -533,6 +532,6 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
     public record ClientHeaderTemplateModel(String inputName, String headerName, boolean required) {
     }
 
-    public record ClientBodyFieldTemplateModel(String inputName, boolean required) {
+    public record ClientBodyFieldTemplateModel(String inputName, boolean required, boolean nullable, boolean rootValue) {
     }
 }

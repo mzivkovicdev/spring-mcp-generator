@@ -11,7 +11,9 @@ public record SchemaField(
         String source,
         String itemType,
         String schemaRef,
-        String wireName
+        String wireName,
+        boolean nullable,
+        boolean rootValue
 ) {
 
     public SchemaField {
@@ -26,7 +28,7 @@ public record SchemaField(
     }
 
     public SchemaField(String name, String type, boolean required, String description, String source) {
-        this(name, type, required, description, source, "", "", "");
+        this(name, type, required, description, source, "", "", "", false, false);
     }
 
     public SchemaField(
@@ -38,7 +40,34 @@ public record SchemaField(
             String itemType,
             String schemaRef
     ) {
-        this(name, type, required, description, source, itemType, schemaRef, "");
+        this(name, type, required, description, source, itemType, schemaRef, "", false, false);
+    }
+
+    public SchemaField(
+            String name,
+            String type,
+            boolean required,
+            String description,
+            String source,
+            String itemType,
+            String schemaRef,
+            String wireName
+    ) {
+        this(name, type, required, description, source, itemType, schemaRef, wireName, false, false);
+    }
+
+    public SchemaField(
+            String name,
+            String type,
+            boolean required,
+            String description,
+            String source,
+            String itemType,
+            String schemaRef,
+            String wireName,
+            boolean nullable
+    ) {
+        this(name, type, required, description, source, itemType, schemaRef, wireName, nullable, false);
     }
 
     private static String deriveHeaderWireName(String canonicalFieldName) {

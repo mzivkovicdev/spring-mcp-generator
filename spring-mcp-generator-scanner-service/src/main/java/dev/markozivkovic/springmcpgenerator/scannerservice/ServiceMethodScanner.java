@@ -441,7 +441,14 @@ public class ServiceMethodScanner {
             }
 
             if (Map.class.isAssignableFrom(rawClass)) {
-                return List.of(new SchemaField(parameterName, "object", required, "", "argument"));
+                String mapValueType = toMapValueType(
+                        parameterizedType.getActualTypeArguments()[0],
+                        parameterizedType.getActualTypeArguments()[1],
+                        context(serviceClass, method, "parameter '" + parameterName + "' map value"),
+                        serviceClass,
+                        method
+                );
+                return List.of(new SchemaField(parameterName, "map<" + mapValueType + ">", required, "", "argument"));
             }
 
             throw unsupported(serviceClass, method,
@@ -466,7 +473,7 @@ public class ServiceMethodScanner {
             }
 
             if (Map.class.isAssignableFrom(parameterClass)) {
-                return List.of(new SchemaField(parameterName, "object", required, "", "argument"));
+                return List.of(new SchemaField(parameterName, "map<object>", required, "", "argument"));
             }
 
             if (List.class.isAssignableFrom(parameterClass)) {
@@ -544,7 +551,14 @@ public class ServiceMethodScanner {
                 }
 
                 if (Map.class.isAssignableFrom(rawClass)) {
-                    output.add(new SchemaField(fieldName, "object", required, "", "argument"));
+                    String mapValueType = toMapValueType(
+                            parameterizedType.getActualTypeArguments()[0],
+                            parameterizedType.getActualTypeArguments()[1],
+                            context(serviceClass, method, "field '" + fieldName + "' map value"),
+                            serviceClass,
+                            method
+                    );
+                    output.add(new SchemaField(fieldName, "map<" + mapValueType + ">", required, "", "argument"));
                     continue;
                 }
 
@@ -572,7 +586,7 @@ public class ServiceMethodScanner {
                 }
 
                 if (Map.class.isAssignableFrom(fieldClass)) {
-                    output.add(new SchemaField(fieldName, "object", required, "", "argument"));
+                    output.add(new SchemaField(fieldName, "map<object>", required, "", "argument"));
                     continue;
                 }
 
@@ -664,6 +678,10 @@ public class ServiceMethodScanner {
             if (List.class.isAssignableFrom(rawClass)) {
                 Type itemType = parameterizedType.getActualTypeArguments()[0];
                 String itemSchemaType = toOutputSchemaType(itemType, context(serviceClass, method, "return list item"), serviceClass, method);
+                if (!prefix.isBlank()) {
+                    output.add(new SchemaField(prefix, "array<" + itemSchemaType + ">", required, "", "responseBody",
+                            itemSchemaType, ""));
+                }
                 if ("object".equals(itemSchemaType)) {
                     String itemPrefix = prefix.isBlank() ? "item" : prefix + ".item";
                     collectOutputFields(itemType, itemPrefix, required, output, visited, serviceClass, method);
@@ -672,6 +690,10 @@ public class ServiceMethodScanner {
             }
 
             if (Map.class.isAssignableFrom(rawClass)) {
+                if (!prefix.isBlank()) {
+                    String mapSchemaType = toOutputSchemaType(type, context(serviceClass, method, "return map"), serviceClass, method);
+                    output.add(new SchemaField(prefix, mapSchemaType, required, "", "responseBody"));
+                }
                 return;
             }
 
@@ -711,7 +733,7 @@ public class ServiceMethodScanner {
 
         if (Map.class.isAssignableFrom(clazz) || List.class.isAssignableFrom(clazz) || clazz.getName().startsWith("java.")) {
             if (!prefix.isBlank()) {
-                String typeName = Map.class.isAssignableFrom(clazz) ? "object" : "array<object>";
+                String typeName = Map.class.isAssignableFrom(clazz) ? "map<object>" : "array<object>";
                 output.add(new SchemaField(prefix, typeName, required, "", "responseBody"));
             }
             return;
@@ -792,7 +814,14 @@ public class ServiceMethodScanner {
                 }
 
                 if (Map.class.isAssignableFrom(rawClass)) {
-                    output.add(new SchemaField(fieldName, "object", required, "", "responseBody"));
+                    String mapValueType = toMapValueType(
+                            parameterizedType.getActualTypeArguments()[0],
+                            parameterizedType.getActualTypeArguments()[1],
+                            context(serviceClass, method, "response field '" + fieldName + "' map value"),
+                            serviceClass,
+                            method
+                    );
+                    output.add(new SchemaField(fieldName, "map<" + mapValueType + ">", required, "", "responseBody"));
                     continue;
                 }
                 throw unsupported(serviceClass, method,
@@ -834,7 +863,7 @@ public class ServiceMethodScanner {
             }
 
             if (Map.class.isAssignableFrom(fieldClass)) {
-                output.add(new SchemaField(fieldName, "object", required, "", "responseBody"));
+                output.add(new SchemaField(fieldName, "map<object>", required, "", "responseBody"));
                 continue;
             }
             if (List.class.isAssignableFrom(fieldClass)) {
@@ -878,7 +907,14 @@ public class ServiceMethodScanner {
             }
 
             if (Map.class.isAssignableFrom(rawClass)) {
-                return "object";
+                String mapValueType = toMapValueType(
+                        parameterizedType.getActualTypeArguments()[0],
+                        parameterizedType.getActualTypeArguments()[1],
+                        context + " map value",
+                        serviceClass,
+                        method
+                );
+                return "map<" + mapValueType + ">";
             }
 
             throw unsupported(serviceClass, method, "Unsupported generic type for " + context + ": " + type.getTypeName());
@@ -905,7 +941,7 @@ public class ServiceMethodScanner {
             }
 
             if (Map.class.isAssignableFrom(clazz)) {
-                return "object";
+                return "map<object>";
             }
 
             if (List.class.isAssignableFrom(clazz)) {
@@ -928,6 +964,37 @@ public class ServiceMethodScanner {
             case "string", "integer", "number", "boolean" -> resolved;
             default -> "object";
         };
+    }
+
+    private String toMapValueType(
+            Type mapKeyType,
+            Type mapValueType,
+            String context,
+            Class<?> serviceClass,
+            Method method
+    ) {
+        validateStringMapKeyType(mapKeyType, context, serviceClass, method);
+        String resolvedValueType = toOutputSchemaType(mapValueType, context + " value", serviceClass, method);
+        if ("none".equals(resolvedValueType)) {
+            throw unsupported(serviceClass, method,
+                    "Void map value type is unsupported for " + context + ".");
+        }
+        return resolvedValueType;
+    }
+
+    private void validateStringMapKeyType(
+            Type mapKeyType,
+            String context,
+            Class<?> serviceClass,
+            Method method
+    ) {
+        if (mapKeyType instanceof Class<?> keyClass
+                && (String.class.equals(keyClass) || CharSequence.class.isAssignableFrom(keyClass))) {
+            return;
+        }
+        throw unsupported(serviceClass, method,
+                "Unsupported map key type for " + context + ": " + mapKeyType.getTypeName()
+                        + ". Supported map keys: String.");
     }
 
     private String tryPrimitiveSchemaType(Class<?> clazz) {

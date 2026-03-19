@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -216,6 +217,55 @@ class ServiceMethodScannerTest {
         assertTrue(ex.getMessage().contains("payload"));
     }
 
+    @Test
+    void mapsNestedOptionalCollectionsAndMapsInServiceArguments() {
+        ServiceMethodScanner scanner = new ServiceMethodScanner();
+
+        List<ToolDefinition> tools = scanner.scanServiceClasses(List.of(RichInputService.class));
+        assertEquals(1, tools.size());
+
+        ToolDefinition tool = tools.get(0);
+        Map<String, SchemaField> inputFields = tool.inputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+
+        SchemaField counters = inputFields.values().stream()
+                .filter(field -> field.name().endsWith(".counters"))
+                .findFirst()
+                .orElseThrow();
+        SchemaField items = inputFields.values().stream()
+                .filter(field -> field.name().endsWith(".items"))
+                .findFirst()
+                .orElseThrow();
+        SchemaField grouped = inputFields.values().stream()
+                .filter(field -> field.name().endsWith(".grouped"))
+                .findFirst()
+                .orElseThrow();
+        SchemaField channel = inputFields.values().stream()
+                .filter(field -> field.name().endsWith(".metadata.channel"))
+                .findFirst()
+                .orElseThrow();
+
+        assertEquals("map<integer>", counters.type());
+        assertTrue(counters.required());
+        assertEquals("array<object>", items.type());
+        assertEquals("map<array<object>>", grouped.type());
+        assertEquals("string", channel.type());
+        assertTrue(!channel.required());
+    }
+
+    @Test
+    void failsClearlyForUnsupportedNonStringMapKeyInServiceArguments() {
+        ServiceMethodScanner scanner = new ServiceMethodScanner();
+
+        GeneratorValidationException ex = assertThrows(
+                GeneratorValidationException.class,
+                () -> scanner.scanServiceClasses(List.of(UnsupportedMapKeyService.class))
+        );
+
+        assertTrue(ex.getMessage().contains("Unsupported map key type"));
+        assertTrue(ex.getMessage().contains("Supported map keys: String"));
+    }
+
     private GeneratorProjectSpec defaults() {
         return new GeneratorProjectSpec(
                 "dev.markozivkovic",
@@ -356,5 +406,30 @@ class ServiceMethodScannerTest {
 
     static class GenericServiceWrapper<T> {
         T value;
+    }
+
+    @Service
+    static class RichInputService {
+
+        @McpTool
+        public String create(RichArgument payload) {
+            return "ok";
+        }
+    }
+
+    static class RichArgument {
+        Map<String, Integer> counters;
+        List<AuditEvent> items;
+        Map<String, List<AuditEvent>> grouped;
+        Optional<Metadata> metadata;
+    }
+
+    @Service
+    static class UnsupportedMapKeyService {
+
+        @McpTool
+        public String create(Map<Integer, String> payload) {
+            return "bad";
+        }
     }
 }

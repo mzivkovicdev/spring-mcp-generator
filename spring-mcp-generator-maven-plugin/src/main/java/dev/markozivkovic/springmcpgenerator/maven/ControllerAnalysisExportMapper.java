@@ -119,7 +119,10 @@ final class ControllerAnalysisExportMapper {
             mapped.put("source", field.source());
             mapped.put("itemType", field.itemType());
             mapped.put("schemaRef", field.schemaRef());
+            mapped.put("wireName", field.wireName());
             mapped.put("required", field.required());
+            mapped.put("nullable", field.nullable());
+            mapped.put("rootValue", field.rootValue());
             fields.add(mapped);
         }
         return List.copyOf(fields);

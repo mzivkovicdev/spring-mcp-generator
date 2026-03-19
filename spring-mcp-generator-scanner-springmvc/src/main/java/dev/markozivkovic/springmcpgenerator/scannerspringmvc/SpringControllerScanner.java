@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -450,13 +451,30 @@ public class SpringControllerScanner {
 
         if (bodyType instanceof ParameterizedType parameterizedType) {
             Type raw = parameterizedType.getRawType();
+            if (raw instanceof Class<?> rawClass && Optional.class.isAssignableFrom(rawClass)) {
+                return mapRequestBodyFields(
+                        parameterizedType.getActualTypeArguments()[0],
+                        false,
+                        controllerClass,
+                        method
+                );
+            }
             if (raw instanceof Class<?> rawClass && Map.class.isAssignableFrom(rawClass)) {
-                return List.of(new SchemaField("body", "object", required, "", "requestBody"));
+                String mapValueType = toMapValueType(
+                        parameterizedType.getActualTypeArguments()[0],
+                        parameterizedType.getActualTypeArguments()[1],
+                        context(controllerClass, method, "requestBody map value"),
+                        controllerClass,
+                        method
+                );
+                return List.of(new SchemaField("body", "map<" + mapValueType + ">", required, "", "requestBody",
+                        "", "", "", false, true));
             }
             if (raw instanceof Class<?> rawClass && List.class.isAssignableFrom(rawClass)) {
                 String itemType = toArrayItemType(parameterizedType.getActualTypeArguments()[0],
                         context(controllerClass, method, "requestBody list item"));
-                return List.of(new SchemaField("body", "array<" + itemType + ">", required, "", "requestBody"));
+                return List.of(new SchemaField("body", "array<" + itemType + ">", required, "", "requestBody",
+                        itemType, "", "", false, true));
             }
             throw unsupported(controllerClass, method,
                     "Unsupported generic request body type: " + bodyType.getTypeName());
@@ -470,24 +488,29 @@ public class SpringControllerScanner {
 
             String primitiveSchema = tryPrimitiveSchemaType(bodyClass);
             if (primitiveSchema != null) {
-                return List.of(new SchemaField("body", primitiveSchema, required, "", "requestBody"));
+                return List.of(new SchemaField("body", primitiveSchema, required, "", "requestBody",
+                        "", "", "", false, true));
             }
 
             if (bodyClass.isArray()) {
                 String itemType = toArrayItemType(bodyClass.getComponentType(), context(controllerClass, method, "requestBody array item"));
-                return List.of(new SchemaField("body", "array<" + itemType + ">", required, "", "requestBody"));
+                return List.of(new SchemaField("body", "array<" + itemType + ">", required, "", "requestBody",
+                        itemType, "", "", false, true));
             }
 
             if (Map.class.isAssignableFrom(bodyClass)) {
-                return List.of(new SchemaField("body", "object", required, "", "requestBody"));
+                return List.of(new SchemaField("body", "map<object>", required, "", "requestBody",
+                        "", "", "", false, true));
             }
 
             if (List.class.isAssignableFrom(bodyClass)) {
-                return List.of(new SchemaField("body", "array<object>", required, "", "requestBody"));
+                return List.of(new SchemaField("body", "array<object>", required, "", "requestBody",
+                        "object", "", "", false, true));
             }
 
             if (bodyClass.getName().startsWith("java.")) {
-                return List.of(new SchemaField("body", "object", required, "", "requestBody"));
+                return List.of(new SchemaField("body", "object", required, "", "requestBody",
+                        "", "", "", false, true));
             }
 
             List<SchemaField> flattened = new ArrayList<>();
@@ -531,66 +554,111 @@ public class SpringControllerScanner {
                 throw unsupported(controllerClass, method,
                         "Unsupported generic request body field type at '" + fieldName + "': " + fieldType.getTypeName());
             }
+            flattenBodyObjectTypeFromType(
+                    fieldType,
+                    fieldName,
+                    required,
+                    output,
+                    visited,
+                    controllerClass,
+                    method
+            );
+        }
 
-            if (fieldType instanceof ParameterizedType parameterizedType) {
-                Type raw = parameterizedType.getRawType();
-                if (raw instanceof Class<?> rawClass && List.class.isAssignableFrom(rawClass)) {
-                    String itemType = toArrayItemType(parameterizedType.getActualTypeArguments()[0],
-                            context(controllerClass, method, "requestBody list field '" + fieldName + "'"));
-                    output.add(new SchemaField(fieldName, "array<" + itemType + ">", required, "", "requestBody"));
-                    continue;
-                }
-                if (raw instanceof Class<?> rawClass && Map.class.isAssignableFrom(rawClass)) {
-                    output.add(new SchemaField(fieldName, "object", required, "", "requestBody"));
-                    continue;
-                }
+        visited.remove(bodyClass);
+    }
+
+    private void flattenBodyObjectTypeFromType(
+            Type fieldType,
+            String fieldName,
+            boolean required,
+            List<SchemaField> output,
+            Set<Class<?>> visited,
+            Class<?> controllerClass,
+            Method method
+    ) {
+        if (fieldType instanceof ParameterizedType parameterizedType) {
+            Type raw = parameterizedType.getRawType();
+            if (!(raw instanceof Class<?> rawClass)) {
                 throw unsupported(controllerClass, method,
                         "Unsupported generic request body field type at '" + fieldName + "': " + fieldType.getTypeName());
             }
 
-            if (fieldType instanceof Class<?> fieldClass) {
-                if (isMultipartType(fieldClass)) {
-                    throw unsupported(controllerClass, method,
-                            "Multipart/file request body field is unsupported at '" + fieldName + "'.");
-                }
-
-                String primitiveSchema = tryPrimitiveSchemaType(fieldClass);
-                if (primitiveSchema != null) {
-                    output.add(new SchemaField(fieldName, primitiveSchema, required, "", "requestBody"));
-                    continue;
-                }
-
-                if (fieldClass.isArray()) {
-                    String itemType = toArrayItemType(fieldClass.getComponentType(),
-                            context(controllerClass, method, "requestBody array field '" + fieldName + "'"));
-                    output.add(new SchemaField(fieldName, "array<" + itemType + ">", required, "", "requestBody"));
-                    continue;
-                }
-
-                if (Map.class.isAssignableFrom(fieldClass)) {
-                    output.add(new SchemaField(fieldName, "object", required, "", "requestBody"));
-                    continue;
-                }
-
-                if (List.class.isAssignableFrom(fieldClass)) {
-                    output.add(new SchemaField(fieldName, "array<object>", required, "", "requestBody"));
-                    continue;
-                }
-
-                if (fieldClass.getName().startsWith("java.")) {
-                    output.add(new SchemaField(fieldName, "object", required, "", "requestBody"));
-                    continue;
-                }
-
-                flattenBodyObjectType(fieldClass, fieldName, required, output, visited, controllerClass, method);
-                continue;
+            if (Optional.class.isAssignableFrom(rawClass)) {
+                flattenBodyObjectTypeFromType(
+                        parameterizedType.getActualTypeArguments()[0],
+                        fieldName,
+                        false,
+                        output,
+                        visited,
+                        controllerClass,
+                        method
+                );
+                return;
             }
-
+            if (List.class.isAssignableFrom(rawClass)) {
+                String itemType = toArrayItemType(parameterizedType.getActualTypeArguments()[0],
+                        context(controllerClass, method, "requestBody list field '" + fieldName + "'"));
+                output.add(new SchemaField(fieldName, "array<" + itemType + ">", required, "", "requestBody",
+                        itemType, ""));
+                return;
+            }
+            if (Map.class.isAssignableFrom(rawClass)) {
+                String mapValueType = toMapValueType(
+                        parameterizedType.getActualTypeArguments()[0],
+                        parameterizedType.getActualTypeArguments()[1],
+                        context(controllerClass, method, "requestBody map field '" + fieldName + "'"),
+                        controllerClass,
+                        method
+                );
+                output.add(new SchemaField(fieldName, "map<" + mapValueType + ">", required, "", "requestBody"));
+                return;
+            }
             throw unsupported(controllerClass, method,
-                    "Unsupported request body field type at '" + fieldName + "': " + fieldType.getTypeName());
+                    "Unsupported generic request body field type at '" + fieldName + "': " + fieldType.getTypeName());
         }
 
-        visited.remove(bodyClass);
+        if (fieldType instanceof Class<?> fieldClass) {
+            if (isMultipartType(fieldClass)) {
+                throw unsupported(controllerClass, method,
+                        "Multipart/file request body field is unsupported at '" + fieldName + "'.");
+            }
+
+            String primitiveSchema = tryPrimitiveSchemaType(fieldClass);
+            if (primitiveSchema != null) {
+                output.add(new SchemaField(fieldName, primitiveSchema, required, "", "requestBody"));
+                return;
+            }
+
+            if (fieldClass.isArray()) {
+                String itemType = toArrayItemType(fieldClass.getComponentType(),
+                        context(controllerClass, method, "requestBody array field '" + fieldName + "'"));
+                output.add(new SchemaField(fieldName, "array<" + itemType + ">", required, "", "requestBody",
+                        itemType, ""));
+                return;
+            }
+
+            if (Map.class.isAssignableFrom(fieldClass)) {
+                output.add(new SchemaField(fieldName, "map<object>", required, "", "requestBody"));
+                return;
+            }
+
+            if (List.class.isAssignableFrom(fieldClass)) {
+                output.add(new SchemaField(fieldName, "array<object>", required, "", "requestBody", "object", ""));
+                return;
+            }
+
+            if (fieldClass.getName().startsWith("java.")) {
+                output.add(new SchemaField(fieldName, "object", required, "", "requestBody"));
+                return;
+            }
+
+            flattenBodyObjectType(fieldClass, fieldName, required, output, visited, controllerClass, method);
+            return;
+        }
+
+        throw unsupported(controllerClass, method,
+                "Unsupported request body field type at '" + fieldName + "': " + fieldType.getTypeName());
     }
 
     private OutputSchema mapOutputSchema(Method method, Class<?> controllerClass) {
@@ -672,10 +740,26 @@ public class SpringControllerScanner {
                 );
                 return;
             }
+            if (Optional.class.isAssignableFrom(rawClass)) {
+                collectOutputFields(
+                        parameterizedType.getActualTypeArguments()[0],
+                        prefix,
+                        false,
+                        output,
+                        visited,
+                        controllerClass,
+                        method
+                );
+                return;
+            }
 
             if (List.class.isAssignableFrom(rawClass)) {
                 Type itemType = parameterizedType.getActualTypeArguments()[0];
                 String itemSchemaType = toOutputSchemaType(itemType, context(controllerClass, method, "return list item"));
+                if (!prefix.isBlank()) {
+                    output.add(new SchemaField(prefix, "array<" + itemSchemaType + ">", required, "", "responseBody",
+                            itemSchemaType, ""));
+                }
                 if ("object".equals(itemSchemaType)) {
                     String itemPrefix = prefix.isBlank() ? "item" : prefix + ".item";
                     collectOutputFields(itemType, itemPrefix, required, output, visited, controllerClass, method);
@@ -684,6 +768,10 @@ public class SpringControllerScanner {
             }
 
             if (Map.class.isAssignableFrom(rawClass)) {
+                if (!prefix.isBlank()) {
+                    String mapSchemaType = toOutputSchemaType(type, context(controllerClass, method, "return map"));
+                    output.add(new SchemaField(prefix, mapSchemaType, required, "", "responseBody"));
+                }
                 return;
             }
 
@@ -723,7 +811,7 @@ public class SpringControllerScanner {
 
         if (Map.class.isAssignableFrom(clazz) || List.class.isAssignableFrom(clazz) || clazz.getName().startsWith("java.")) {
             if (!prefix.isBlank()) {
-                String typeName = Map.class.isAssignableFrom(clazz) ? "object" : "array<object>";
+                String typeName = Map.class.isAssignableFrom(clazz) ? "map<object>" : "array<object>";
                 output.add(new SchemaField(prefix, typeName, required, "", "responseBody"));
             }
             return;
@@ -789,7 +877,14 @@ public class SpringControllerScanner {
                     continue;
                 }
                 if (Map.class.isAssignableFrom(rawClass)) {
-                    output.add(new SchemaField(fieldName, "object", required, "", "responseBody"));
+                    String mapValueType = toMapValueType(
+                            parameterizedType.getActualTypeArguments()[0],
+                            parameterizedType.getActualTypeArguments()[1],
+                            context(controllerClass, method, "response field '" + fieldName + "' map value"),
+                            controllerClass,
+                            method
+                    );
+                    output.add(new SchemaField(fieldName, "map<" + mapValueType + ">", required, "", "responseBody"));
                     continue;
                 }
                 if (java.util.Optional.class.isAssignableFrom(rawClass)) {
@@ -841,7 +936,7 @@ public class SpringControllerScanner {
             }
 
             if (Map.class.isAssignableFrom(fieldClass)) {
-                output.add(new SchemaField(fieldName, "object", required, "", "responseBody"));
+                output.add(new SchemaField(fieldName, "map<object>", required, "", "responseBody"));
                 continue;
             }
             if (List.class.isAssignableFrom(fieldClass)) {
@@ -861,7 +956,7 @@ public class SpringControllerScanner {
 
     private String toPrimitiveInputType(Type type, String context) {
         String schemaType = toOutputSchemaType(type, context);
-        if ("object".equals(schemaType) || "array<object>".equals(schemaType)) {
+        if ("object".equals(schemaType) || "array<object>".equals(schemaType) || schemaType.startsWith("map<")) {
             throw new GeneratorValidationException("Unsupported input parameter type for " + context
                     + ": " + type.getTypeName() + ". Supported parameter types are primitives and primitive arrays/lists.");
         }
@@ -885,6 +980,9 @@ public class SpringControllerScanner {
             if (ResponseEntity.class.isAssignableFrom(rawClass) || HttpEntity.class.isAssignableFrom(rawClass)) {
                 return toOutputSchemaType(parameterizedType.getActualTypeArguments()[0], context + " response payload");
             }
+            if (Optional.class.isAssignableFrom(rawClass)) {
+                return toOutputSchemaType(parameterizedType.getActualTypeArguments()[0], context + " optional value");
+            }
 
             if (List.class.isAssignableFrom(rawClass)) {
                 String itemType = toArrayItemType(parameterizedType.getActualTypeArguments()[0], context + " list item");
@@ -892,7 +990,14 @@ public class SpringControllerScanner {
             }
 
             if (Map.class.isAssignableFrom(rawClass)) {
-                return "object";
+                String mapValueType = toMapValueType(
+                        parameterizedType.getActualTypeArguments()[0],
+                        parameterizedType.getActualTypeArguments()[1],
+                        context + " map value",
+                        null,
+                        null
+                );
+                return "map<" + mapValueType + ">";
             }
 
             throw new GeneratorValidationException("Unsupported generic type for " + context + ": " + type.getTypeName());
@@ -914,7 +1019,7 @@ public class SpringControllerScanner {
             }
 
             if (Map.class.isAssignableFrom(clazz)) {
-                return "object";
+                return "map<object>";
             }
 
             if (List.class.isAssignableFrom(clazz)) {
@@ -937,6 +1042,46 @@ public class SpringControllerScanner {
             case "string", "integer", "number", "boolean" -> resolved;
             default -> "object";
         };
+    }
+
+    private String toMapValueType(
+            Type mapKeyType,
+            Type mapValueType,
+            String context,
+            Class<?> controllerClass,
+            Method method
+    ) {
+        validateStringMapKeyType(mapKeyType, context, controllerClass, method);
+        String resolvedValueType = toOutputSchemaType(mapValueType, context + " value");
+        if ("none".equals(resolvedValueType)) {
+            throw schemaTypeError("Unsupported void map value type for " + context + ".", controllerClass, method);
+        }
+        return resolvedValueType;
+    }
+
+    private void validateStringMapKeyType(
+            Type mapKeyType,
+            String context,
+            Class<?> controllerClass,
+            Method method
+    ) {
+        if (mapKeyType instanceof Class<?> keyClass
+                && (String.class.equals(keyClass) || CharSequence.class.isAssignableFrom(keyClass))) {
+            return;
+        }
+        throw schemaTypeError("Unsupported map key type for " + context + ": " + mapKeyType.getTypeName()
+                + ". Supported map keys: String.", controllerClass, method);
+    }
+
+    private GeneratorValidationException schemaTypeError(
+            String message,
+            Class<?> controllerClass,
+            Method method
+    ) {
+        if (controllerClass != null && method != null) {
+            return unsupported(controllerClass, method, message);
+        }
+        return new GeneratorValidationException(message);
     }
 
     private String tryPrimitiveSchemaType(Class<?> clazz) {

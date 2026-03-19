@@ -120,8 +120,8 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(clientContent.contains("request.retrieve().toBodilessEntity();"));
         assertTrue(clientContent.contains("new ParameterBinding(\"path.orderId\", \"orderId\", true)"));
         assertTrue(clientContent.contains("new ParameterBinding(\"query.status\", \"status\", false)"));
-        assertTrue(clientContent.contains("new BodyField(\"metadata.channel\", false)"));
-        assertTrue(clientContent.contains("new BodyField(\"notes\", false)"));
+        assertTrue(clientContent.contains("new BodyField(\"metadata.channel\", false, false, false)"));
+        assertTrue(clientContent.contains("new BodyField(\"notes\", false, false, false)"));
         assertTrue(clientContent.contains("response.put(\"status\", \"NO_CONTENT\")"));
         assertTrue(clientContent.contains("requestFactory.setConnectTimeout(properties.getConnectTimeoutMs())"));
         assertTrue(clientContent.contains("requestFactory.setReadTimeout(properties.getReadTimeoutMs())"));
@@ -282,6 +282,38 @@ class SpringBootMcpProjectGeneratorTest {
         String clientContent = Files.readString(client);
 
         assertTrue(clientContent.contains("new HeaderBinding(\"header.x_request_id\", \"X-Request-Id\", true)"));
+    }
+
+    @Test
+    void generatesRootBodyDelegationForTopLevelRequestPayload() throws Exception {
+        final SpringBootMcpProjectGenerator generator = new SpringBootMcpProjectGenerator();
+
+        generator.generate(specWithSingleTool(new ToolDefinition(
+                "submitBatch",
+                "submitBatch",
+                "Submit batch",
+                "POST",
+                "/batch",
+                true,
+                List.of("batch"),
+                new InputSchema(List.of(
+                        new SchemaField("body", "array<string>", true, "", "requestBody", "", "", "", false, true)
+                )),
+                new OutputSchema("application/json", "object", ""),
+                new ExposurePolicy(true, "public"),
+                new SecurityPolicy(false),
+                new AuditPolicy(false, List.of()),
+                new RateLimitPolicy(null)
+        )), tempDir);
+
+        Path client = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/client/UpstreamApiClient.java");
+        String clientContent = Files.readString(client);
+
+        assertTrue(clientContent.contains("new BodyField(\"body\", true, false, true)"));
+        assertTrue(clientContent.contains("BodyPayload bodyPayload = buildRequestBody("));
+        assertTrue(clientContent.contains("if (!bodyPayload.hasBody()) {"));
+        assertTrue(clientContent.contains("request.contentType(MediaType.APPLICATION_JSON).body(bodyPayload.value()).retrieve()"));
     }
 
     @Test

@@ -322,6 +322,7 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
                     "parameter '" + parameter.getName() + "' in operation " + operationRef.operation().getOperationId()
             );
             String description = appendSchemaFormat(safe(parameter.getDescription()), safe(resolvedParameterSchema.getFormat()));
+            boolean nullable = isNullableSchema(resolvedParameterSchema);
 
             fields.add(new SchemaField(
                     fieldName,
@@ -331,7 +332,9 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
                     location,
                     itemType,
                     schemaRef,
-                    wireName
+                    wireName,
+                    nullable,
+                    false
             ));
         }
 
@@ -364,14 +367,35 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
 
         Schema<?> bodySchema = mediaTypeEntry.getValue().getSchema();
         String bodyType = resolveSchemaType(bodySchema,
-                "requestBody in operation " + operationRef.operation().getOperationId(), true, false, componentSchemas);
+                "requestBody in operation " + operationRef.operation().getOperationId(), true, true, componentSchemas);
+        boolean bodyRequired = Boolean.TRUE.equals(requestBody.getRequired());
+        boolean bodyNullable = isNullableSchema(
+                resolveSchemaReferenceSchema(
+                        bodySchema,
+                        componentSchemas,
+                        "requestBody in operation " + operationRef.operation().getOperationId()
+                )
+        );
         if (!"object".equals(bodyType)) {
-            throw new GeneratorValidationException("Operation " + operationRef.operation().getOperationId()
-                    + " has unsupported requestBody schema type: " + bodyType
-                    + ". Top-level requestBody must be object in v1.");
+            if (!usedNames.add("body")) {
+                throw new GeneratorValidationException("Duplicate input field name for operationId "
+                        + operationRef.operation().getOperationId() + ": body");
+            }
+            fields.add(new SchemaField(
+                    "body",
+                    bodyType,
+                    bodyRequired,
+                    safe(bodySchema.getDescription()),
+                    "requestBody",
+                    extractArrayItemType(bodyType),
+                    resolveSchemaRefName(bodySchema, bodyType),
+                    "",
+                    bodyNullable,
+                    true
+            ));
+            return;
         }
 
-        boolean bodyRequired = Boolean.TRUE.equals(requestBody.getRequired());
         flattenObjectSchema(
                 operationRef.operation().getOperationId(),
                 "requestBody",
@@ -406,11 +430,6 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
         validateUnsupportedSchemaCompositions(resolvedSchema, "requestBody field '" + (prefix.isBlank() ? "$" : prefix)
                 + "' in operation " + operationId);
 
-        if (resolvedSchema.getAdditionalProperties() != null) {
-            throw new GeneratorValidationException("Operation " + operationId + " uses additionalProperties at '"
-                    + (prefix.isBlank() ? "$" : prefix) + "', which is not supported in v1.");
-        }
-
         Map<String, Schema<?>> properties = extractProperties(resolvedSchema);
         if (properties.isEmpty()) {
             throw new GeneratorValidationException("Operation " + operationId + " has object schema at '"
@@ -422,8 +441,14 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
         for (Map.Entry<String, Schema<?>> entry : properties.entrySet()) {
             String propertyName = entry.getKey();
             Schema<?> propertySchema = entry.getValue();
+            Schema<?> resolvedPropertySchema = resolveSchemaReferenceSchema(
+                    propertySchema,
+                    componentSchemas,
+                    "requestBody field '" + fieldName(prefix, propertyName) + "' in operation " + operationId
+            );
             String fieldName = prefix.isBlank() ? propertyName : prefix + "." + propertyName;
             boolean required = parentRequired && requiredChildren.contains(propertyName);
+            boolean nullable = isNullableSchema(resolvedPropertySchema);
 
             String schemaType = resolveSchemaType(
                     propertySchema,
@@ -450,10 +475,13 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
                     fieldName,
                     schemaType,
                     required,
-                    safe(propertySchema.getDescription()),
+                    appendSchemaFormat(safe(propertySchema.getDescription()), safe(resolvedPropertySchema.getFormat())),
                     source,
                     itemType,
-                    schemaRef
+                    schemaRef,
+                    "",
+                    nullable,
+                    false
             ));
         }
     }
@@ -595,9 +623,14 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
             String propertyName = entry.getKey();
             Schema<?> propertySchema = entry.getValue();
             String fieldName = prefix.isBlank() ? propertyName : prefix + "." + propertyName;
+            Schema<?> resolvedPropertySchema = resolveSchemaReferenceSchema(
+                    propertySchema,
+                    componentSchemas,
+                    "response schema field '" + fieldName + "' in operation " + operationId
+            );
+            boolean nullable = isNullableSchema(resolvedPropertySchema);
             boolean required = parentRequired
-                    && requiredChildren.contains(propertyName)
-                    && !Boolean.TRUE.equals(propertySchema.getNullable());
+                    && requiredChildren.contains(propertyName);
 
             String propertyType = resolveSchemaType(
                     propertySchema,
@@ -620,11 +653,6 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
                 continue;
             }
             if ("array<object>".equals(propertyType)) {
-                Schema<?> resolvedPropertySchema = resolveSchemaReferenceSchema(
-                        propertySchema,
-                        componentSchemas,
-                        "response schema field '" + fieldName + "' in operation " + operationId
-                );
                 Schema<?> items = resolvedPropertySchema.getItems();
                 if (items != null) {
                     flattenResponseObjectSchema(
@@ -650,10 +678,13 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
                     fieldName,
                     propertyType,
                     required,
-                    safe(propertySchema.getDescription()),
+                    appendSchemaFormat(safe(propertySchema.getDescription()), safe(resolvedPropertySchema.getFormat())),
                     "responseBody",
                     itemType,
-                    schemaRef
+                    schemaRef,
+                    "",
+                    nullable,
+                    false
             ));
         }
     }
@@ -731,6 +762,9 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
         if (type == null && resolvedSchema.getProperties() != null && !resolvedSchema.getProperties().isEmpty()) {
             type = "object";
         }
+        if (type == null && resolvedSchema.getAdditionalProperties() != null) {
+            type = "object";
+        }
 
         if (type == null && resolvedSchema.get$ref() != null) {
             throw new GeneratorValidationException("Unresolved $ref schema is unsupported for " + context + ".");
@@ -758,6 +792,36 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
         }
 
         if ("object".equals(type)) {
+            boolean hasProperties = resolvedSchema.getProperties() != null && !resolvedSchema.getProperties().isEmpty();
+            Object additionalProperties = resolvedSchema.getAdditionalProperties();
+            if (additionalProperties != null) {
+                if (hasProperties) {
+                    throw new GeneratorValidationException("Object schema with both properties and additionalProperties is unsupported for "
+                            + context + " in this iteration.");
+                }
+                if (additionalProperties instanceof Boolean additionalEnabled) {
+                    if (Boolean.TRUE.equals(additionalEnabled)) {
+                        throw new GeneratorValidationException("Untyped additionalProperties=true is unsupported for "
+                                + context + " in this iteration. Define additionalProperties schema explicitly.");
+                    }
+                    if (!allowObject) {
+                        throw new GeneratorValidationException("Object schema is unsupported for " + context + " in v1.");
+                    }
+                    return "object";
+                }
+                if (additionalProperties instanceof Schema<?> additionalSchema) {
+                    String valueType = resolveSchemaType(
+                            additionalSchema,
+                            context + " map value",
+                            true,
+                            allowArrayOfObject,
+                            componentSchemas
+                    );
+                    return "map<" + valueType + ">";
+                }
+                throw new GeneratorValidationException("Unsupported additionalProperties shape for "
+                        + context + ": " + additionalProperties.getClass().getName());
+            }
             if (!allowObject) {
                 throw new GeneratorValidationException("Object schema is unsupported for " + context + " in v1.");
             }
@@ -802,7 +866,33 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
         if (schemaType != null && schemaType.startsWith("array<")) {
             return normalizeSchemaReference(schema.getItems());
         }
+        if (schemaType != null && schemaType.startsWith("map<")) {
+            Object additionalProperties = schema.getAdditionalProperties();
+            if (additionalProperties instanceof Schema<?> additionalSchema) {
+                return normalizeSchemaReference(additionalSchema);
+            }
+        }
         return normalizeSchemaReference(schema);
+    }
+
+    private boolean isNullableSchema(Schema<?> schema) {
+        if (schema == null) {
+            return false;
+        }
+        if (Boolean.TRUE.equals(schema.getNullable())) {
+            return true;
+        }
+        if (schema.getTypes() == null || schema.getTypes().isEmpty()) {
+            return false;
+        }
+        return schema.getTypes().stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .anyMatch(type -> "null".equalsIgnoreCase(type));
+    }
+
+    private String fieldName(String prefix, String propertyName) {
+        return prefix.isBlank() ? propertyName : prefix + "." + propertyName;
     }
 
     private String normalizeSchemaReference(Schema<?> schema) {

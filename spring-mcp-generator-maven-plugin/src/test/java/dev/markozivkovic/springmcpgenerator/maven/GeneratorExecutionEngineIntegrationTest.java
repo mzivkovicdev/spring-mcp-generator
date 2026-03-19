@@ -702,9 +702,9 @@ class GeneratorExecutionEngineIntegrationTest {
 
         String clientContent = Files.readString(client);
         String handlerContent = Files.readString(handler);
-        assertTrue(clientContent.contains("new BodyField(\"details\", true)"));
-        assertTrue(clientContent.contains("new BodyField(\"users\", true)"));
-        assertTrue(clientContent.contains("new BodyField(\"profile.manufacturer.contact.email\", true)"));
+        assertTrue(clientContent.contains("new BodyField(\"details\", true, false, false)"));
+        assertTrue(clientContent.contains("new BodyField(\"users\", true, false, false)"));
+        assertTrue(clientContent.contains("new BodyField(\"profile.manufacturer.contact.email\", true, false, false)"));
         assertTrue(handlerContent.contains("details (array<object>, source=requestBody, required=true, itemType=object"));
         assertTrue(handlerContent.contains("users (array<object>, source=requestBody, required=true, itemType=object"));
 
@@ -712,6 +712,74 @@ class GeneratorExecutionEngineIntegrationTest {
 
         int buildExitCode = runMavenBuild(output, tempDir.resolve("generated-m2-nested-product"));
         assertEquals(0, buildExitCode, "Nested request-body generated project build failed. See stderr/stdout in test logs.");
+    }
+
+    @Test
+    void supportsTopLevelArrayRequestBodyDelegationInGeneratedRuntime() throws Exception {
+        Path openApi = tempDir.resolve("top-level-array-openapi.yaml");
+        Path output = tempDir.resolve("generated-top-level-array-server");
+
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: Bulk Events API
+                  version: 1.0.0
+                paths:
+                  /bulk-events:
+                    post:
+                      operationId: bulkEventsPost
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              type: array
+                              items:
+                                type: object
+                                required: [code]
+                                properties:
+                                  code:
+                                    type: string
+                      responses:
+                        '200':
+                          description: OK
+                          content:
+                            application/json:
+                              schema:
+                                type: object
+                                properties:
+                                  status:
+                                    type: string
+                """);
+
+        GeneratorExecutionRequest request = new GeneratorExecutionRequest(
+                openApi,
+                null,
+                output,
+                new GeneratorProjectSpec(
+                        "dev.markozivkovic",
+                        "bulk-events-mcp-server",
+                        "0.1.0-SNAPSHOT",
+                        "dev.markozivkovic.generated.bulkevents",
+                        "Bulk Events MCP Server",
+                        "Generated from OpenAPI with top-level array request body"
+                )
+        );
+
+        GeneratorExecutionEngine engine = new GeneratorExecutionEngine();
+        assertEquals(1, engine.validate(request).mcpServerSpec().tools().size());
+        engine.generate(request);
+
+        Path client = output.resolve(
+                "src/main/java/dev/markozivkovic/generated/bulkevents/client/UpstreamApiClient.java");
+        assertTrue(Files.exists(client));
+        String clientContent = Files.readString(client);
+        assertTrue(clientContent.contains("new BodyField(\"body\", true, false, true)"));
+
+        writeGeneratedTopLevelArrayRequestBodyRuntimeFlowTest(output, "dev.markozivkovic.generated.bulkevents");
+
+        int buildExitCode = runMavenBuild(output, tempDir.resolve("generated-m2-top-level-array"));
+        assertEquals(0, buildExitCode, "Top-level-array generated project build failed. See stderr/stdout in test logs.");
     }
 
     private void writeGeneratedRuntimeFlowTest(Path generatedProject, String basePackage) throws Exception {
@@ -1338,6 +1406,108 @@ class GeneratorExecutionEngineIntegrationTest {
                 """);
 
         return openApi;
+    }
+
+    private void writeGeneratedTopLevelArrayRequestBodyRuntimeFlowTest(Path generatedProject, String basePackage) throws Exception {
+        String packagePath = basePackage.replace('.', '/');
+        Path testFile = generatedProject.resolve(
+                "src/test/java/" + packagePath + "/runtime/GeneratedTopLevelArrayRequestBodyRuntimeFlowTest.java");
+        Files.createDirectories(testFile.getParent());
+
+        Files.writeString(testFile, """
+                package %1$s.runtime;
+
+                import %1$s.client.UpstreamApiClient;
+                import %1$s.config.UpstreamApiProperties;
+                import %1$s.governance.DefaultToolAuthorizer;
+                import %1$s.governance.InMemoryToolRateLimiter;
+                import %1$s.governance.LoggingToolAuditHook;
+                import %1$s.governance.ToolInvocationGovernance;
+                import %1$s.tools.BulkEventsPostToolHandler;
+                import com.sun.net.httpserver.HttpServer;
+                import org.junit.jupiter.api.AfterEach;
+                import org.junit.jupiter.api.BeforeEach;
+                import org.junit.jupiter.api.Test;
+                import org.springframework.web.client.RestClient;
+
+                import java.io.OutputStream;
+                import java.net.InetSocketAddress;
+                import java.nio.charset.StandardCharsets;
+                import java.util.List;
+                import java.util.Map;
+                import java.util.concurrent.atomic.AtomicReference;
+
+                import static org.junit.jupiter.api.Assertions.assertEquals;
+                import static org.junit.jupiter.api.Assertions.assertNotNull;
+                import static org.junit.jupiter.api.Assertions.assertTrue;
+
+                class GeneratedTopLevelArrayRequestBodyRuntimeFlowTest {
+
+                    private final AtomicReference<CapturedRequest> lastRequest = new AtomicReference<>();
+                    private HttpServer server;
+                    private UpstreamApiClient client;
+                    private ToolInvocationGovernance governance;
+
+                    @BeforeEach
+                    void setUp() throws Exception {
+                        server = HttpServer.create(new InetSocketAddress(0), 0);
+                        server.createContext("/", exchange -> {
+                            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                            lastRequest.set(new CapturedRequest(
+                                    exchange.getRequestMethod(),
+                                    exchange.getRequestURI().toString(),
+                                    body
+                            ));
+
+                            byte[] response = "{\\"status\\":\\"ok\\"}".getBytes(StandardCharsets.UTF_8);
+                            exchange.getResponseHeaders().set("Content-Type", "application/json");
+                            exchange.sendResponseHeaders(200, response.length);
+                            try (OutputStream outputStream = exchange.getResponseBody()) {
+                                outputStream.write(response);
+                            }
+                        });
+                        server.start();
+
+                        UpstreamApiProperties properties = new UpstreamApiProperties();
+                        properties.setBaseUrl("http://localhost:" + server.getAddress().getPort());
+                        properties.setConnectTimeoutMs(1000);
+                        properties.setReadTimeoutMs(3000);
+                        client = new UpstreamApiClient(RestClient.builder(), properties);
+                        governance = new ToolInvocationGovernance(
+                                new DefaultToolAuthorizer(),
+                                new InMemoryToolRateLimiter(),
+                                new LoggingToolAuditHook()
+                        );
+                    }
+
+                    @AfterEach
+                    void tearDown() {
+                        if (server != null) {
+                            server.stop(0);
+                        }
+                    }
+
+                    @Test
+                    void topLevelArrayBodyIsDelegatedAsRootJsonArray() {
+                        BulkEventsPostToolHandler handler = new BulkEventsPostToolHandler(client, governance);
+
+                        Map<String, Object> result = handler.handle(Map.of(
+                                "body", List.of(Map.of("code", "evt-1"))
+                        ));
+
+                        CapturedRequest request = lastRequest.get();
+                        assertNotNull(request);
+                        assertEquals("POST", request.method());
+                        assertEquals("/bulk-events", request.pathAndQuery());
+                        assertTrue(request.body().startsWith("["));
+                        assertTrue(request.body().contains("\\"code\\":\\"evt-1\\""));
+                        assertEquals("ok", result.get("status"));
+                    }
+
+                    private record CapturedRequest(String method, String pathAndQuery, String body) {
+                    }
+                }
+                """.formatted(basePackage));
     }
 
     private void writeGeneratedNestedRequestBodyRuntimeFlowTest(Path generatedProject, String basePackage) throws Exception {

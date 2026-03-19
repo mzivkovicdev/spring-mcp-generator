@@ -502,6 +502,157 @@ class OpenApiCanonicalModelReaderTest {
     }
 
     @Test
+    void mapsAdditionalPropertiesMapsAndNullableFieldsInRequestAndResponse() throws Exception {
+        Path openApi = tempDir.resolve("openapi-map-nullable.yaml");
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: Accounts
+                  version: 1.0.0
+                paths:
+                  /accounts:
+                    post:
+                      operationId: upsertAccount
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              type: object
+                              required: [tags, profile]
+                              properties:
+                                tags:
+                                  type: object
+                                  additionalProperties:
+                                    type: string
+                                metrics:
+                                  type: object
+                                  additionalProperties:
+                                    type: number
+                                profile:
+                                  type: object
+                                  required: [nickname]
+                                  properties:
+                                    nickname:
+                                      type: string
+                                      nullable: true
+                      responses:
+                        '200':
+                          description: Updated
+                          content:
+                            application/json:
+                              schema:
+                                type: object
+                                required: [status, counters]
+                                properties:
+                                  status:
+                                    type: string
+                                    nullable: true
+                                  counters:
+                                    type: object
+                                    additionalProperties:
+                                      type: integer
+                """);
+
+        GeneratorSpec spec = new OpenApiCanonicalModelReader().read(openApi, null, defaults());
+        ToolDefinition tool = spec.mcpServerSpec().tools().get(0);
+
+        Map<String, SchemaField> inputFields = tool.inputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+        assertEquals("map<string>", inputFields.get("tags").type());
+        assertTrue(inputFields.get("tags").required());
+        assertEquals("map<number>", inputFields.get("metrics").type());
+        assertTrue(!inputFields.get("metrics").required());
+        assertEquals("string", inputFields.get("profile.nickname").type());
+        assertTrue(inputFields.get("profile.nickname").required());
+        assertTrue(inputFields.get("profile.nickname").nullable());
+
+        Map<String, SchemaField> outputFields = tool.outputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+        assertEquals("string", outputFields.get("status").type());
+        assertTrue(outputFields.get("status").required());
+        assertTrue(outputFields.get("status").nullable());
+        assertEquals("map<integer>", outputFields.get("counters").type());
+        assertTrue(outputFields.get("counters").required());
+    }
+
+    @Test
+    void supportsTopLevelArrayRequestBodyAsRootField() throws Exception {
+        Path openApi = tempDir.resolve("openapi-top-level-array.yaml");
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: Batch API
+                  version: 1.0.0
+                paths:
+                  /batch:
+                    post:
+                      operationId: submitBatch
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              type: array
+                              items:
+                                type: string
+                      responses:
+                        '200':
+                          description: Accepted
+                          content:
+                            application/json:
+                              schema:
+                                type: object
+                """);
+
+        GeneratorSpec spec = new OpenApiCanonicalModelReader().read(openApi, null, defaults());
+        ToolDefinition tool = spec.mcpServerSpec().tools().get(0);
+
+        assertEquals(1, tool.inputSchema().fields().size());
+        SchemaField field = tool.inputSchema().fields().get(0);
+        assertEquals("body", field.name());
+        assertEquals("array<string>", field.type());
+        assertEquals("requestBody", field.source());
+        assertTrue(field.required());
+        assertTrue(field.rootValue());
+    }
+
+    @Test
+    void failsOnUntypedAdditionalPropertiesTrue() throws Exception {
+        Path openApi = tempDir.resolve("openapi-untyped-additional-properties.yaml");
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: Invalid Map API
+                  version: 1.0.0
+                paths:
+                  /items:
+                    post:
+                      operationId: createItem
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              type: object
+                              properties:
+                                labels:
+                                  type: object
+                                  additionalProperties: true
+                      responses:
+                        '200':
+                          description: OK
+                """);
+
+        GeneratorValidationException ex = assertThrows(
+                GeneratorValidationException.class,
+                () -> new OpenApiCanonicalModelReader().read(openApi, null, defaults())
+        );
+
+        assertTrue(ex.getMessage().contains("additionalProperties=true"));
+    }
+
+    @Test
     void marksNoContentSuccessfulResponsesAsNoneOutputSchema() throws Exception {
         Path openApi = tempDir.resolve("openapi.yaml");
         Files.writeString(openApi, """
