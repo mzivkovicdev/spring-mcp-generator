@@ -33,6 +33,7 @@ class GenerateFromControllersMojoTest {
                 import org.springframework.web.bind.annotation.PostMapping;
                 import org.springframework.web.bind.annotation.PathVariable;
                 import org.springframework.web.bind.annotation.RequestBody;
+                import org.springframework.web.bind.annotation.RequestHeader;
                 import org.springframework.web.bind.annotation.RequestParam;
                 import org.springframework.web.bind.annotation.RequestMapping;
                 import org.springframework.web.bind.annotation.RestController;
@@ -42,7 +43,11 @@ class GenerateFromControllersMojoTest {
                 public class OrdersController {
 
                     @GetMapping("/{id}")
-                    public String list(@PathVariable("id") String id, @RequestParam(name = "status", required = false) String status) {
+                    public String list(
+                            @PathVariable("id") String id,
+                            @RequestParam(name = "status", required = false) String status,
+                            @RequestHeader(name = "X-Trace-Id", required = false) String traceId
+                    ) {
                         return "ok";
                     }
 
@@ -85,7 +90,7 @@ class GenerateFromControllersMojoTest {
         assertTrue(log.infoLines.stream().anyMatch(line ->
                 line.contains("[SUPPORTED] demo.OrdersController#list")
                         && line.contains("GET /orders/{id}")
-                        && line.contains("params: path.id:string(required), query.status:string(optional)")
+                        && line.contains("params: path.id:string(required), query.status:string(optional), header.x_trace_id:string(optional)")
                         && line.contains("requestBody: none")));
         assertTrue(log.infoLines.stream().anyMatch(line ->
                 line.contains("[GENERATED] POST /orders -> orders_controller_create (OrdersController.create)")));

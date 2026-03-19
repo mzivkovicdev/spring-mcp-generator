@@ -62,6 +62,7 @@ class SpringControllerScannerTest {
         assertEquals("string", getFields.get("path.orderId").type());
         assertEquals("boolean", getFields.get("query.includeHistory").type());
         assertEquals("string", getFields.get("header.x_trace_id").type());
+        assertEquals("X-Trace-Id", getFields.get("header.x_trace_id").wireName());
         assertTrue(getFields.get("path.orderId").required());
         assertTrue(!getFields.get("query.includeHistory").required());
         assertTrue(!getFields.get("header.x_trace_id").required());

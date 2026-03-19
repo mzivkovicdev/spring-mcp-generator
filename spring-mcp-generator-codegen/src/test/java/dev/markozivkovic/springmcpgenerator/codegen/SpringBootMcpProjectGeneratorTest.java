@@ -113,10 +113,11 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(clientContent.contains("case \"listOrders\" -> listOrders(safeInput);"));
         assertTrue(clientContent.contains("case \"updateOrder\" -> updateOrder(safeInput);"));
         assertTrue(clientContent.contains("case \"deleteOrder\" -> deleteOrder(safeInput);"));
-        assertTrue(clientContent.contains("this.restClient.get().uri(uri).retrieve().body(Object.class)"));
+        assertTrue(clientContent.contains("RestClient.RequestHeadersSpec<?> request = this.restClient.get().uri(uri);"));
+        assertTrue(clientContent.contains("Object responseBody = request.retrieve().body(Object.class);"));
         assertTrue(clientContent.contains("this.restClient.post().uri(uri)"));
         assertTrue(clientContent.contains("this.restClient.put().uri(uri)"));
-        assertTrue(clientContent.contains("this.restClient.delete().uri(uri).retrieve().toBodilessEntity()"));
+        assertTrue(clientContent.contains("request.retrieve().toBodilessEntity();"));
         assertTrue(clientContent.contains("new ParameterBinding(\"path.orderId\", \"orderId\", true)"));
         assertTrue(clientContent.contains("new ParameterBinding(\"query.status\", \"status\", false)"));
         assertTrue(clientContent.contains("new BodyField(\"metadata.channel\", false)"));
@@ -223,30 +224,64 @@ class SpringBootMcpProjectGeneratorTest {
     }
 
     @Test
-    void failsClearlyForUnsupportedHeaderInputSourceInGeneratedRuntime() {
+    void generatesHeaderBindingsUsingCanonicalFallbackWireName() throws Exception {
         final SpringBootMcpProjectGenerator generator = new SpringBootMcpProjectGenerator();
 
-        final GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
-                () -> generator.plan(specWithSingleTool(new ToolDefinition(
-                        "listOrders",
-                        "listOrders",
-                        "List orders",
-                        "GET",
-                        "/orders",
-                        true,
-                        List.of("orders"),
-                        new InputSchema(List.of(
-                                new SchemaField("header.x_request_id", "string", false, "", "header")
-                        )),
-                        new OutputSchema("application/json", "object", ""),
-                        new ExposurePolicy(true, "public"),
-                        new SecurityPolicy(false),
-                        new AuditPolicy(false, List.of()),
-                        new RateLimitPolicy(null)
-                ))));
+        generator.generate(specWithSingleTool(new ToolDefinition(
+                "listOrders",
+                "listOrders",
+                "List orders",
+                "GET",
+                "/orders",
+                true,
+                List.of("orders"),
+                new InputSchema(List.of(
+                        new SchemaField("header.x_request_id", "string", false, "", "header")
+                )),
+                new OutputSchema("application/json", "object", ""),
+                new ExposurePolicy(true, "public"),
+                new SecurityPolicy(false),
+                new AuditPolicy(false, List.of()),
+                new RateLimitPolicy(null)
+        )), tempDir);
 
-        assertTrue(ex.getMessage().contains("unsupported input source"));
-        assertTrue(ex.getMessage().contains("Supported in this iteration: path, query, requestBody, argument"));
+        Path client = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/client/UpstreamApiClient.java");
+        String clientContent = Files.readString(client);
+
+        assertTrue(clientContent.contains("new HeaderBinding(\"header.x_request_id\", \"x-request-id\", false)"));
+        assertTrue(clientContent.contains("applyHeaders(request, outboundHeaders);"));
+        assertTrue(clientContent.contains("request.headers(httpHeaders -> headerBindings.forEach(httpHeaders::set));"));
+    }
+
+    @Test
+    void preservesExplicitHeaderWireNameInGeneratedClientBindings() throws Exception {
+        final SpringBootMcpProjectGenerator generator = new SpringBootMcpProjectGenerator();
+
+        generator.generate(specWithSingleTool(new ToolDefinition(
+                "getOrder",
+                "getOrder",
+                "Get order",
+                "GET",
+                "/orders/{id}",
+                true,
+                List.of("orders"),
+                new InputSchema(List.of(
+                        new SchemaField("path.id", "string", true, "", "path"),
+                        new SchemaField("header.x_request_id", "string", true, "", "header", "", "", "X-Request-Id")
+                )),
+                new OutputSchema("application/json", "object", ""),
+                new ExposurePolicy(true, "public"),
+                new SecurityPolicy(false),
+                new AuditPolicy(false, List.of()),
+                new RateLimitPolicy(null)
+        )), tempDir);
+
+        Path client = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/client/UpstreamApiClient.java");
+        String clientContent = Files.readString(client);
+
+        assertTrue(clientContent.contains("new HeaderBinding(\"header.x_request_id\", \"X-Request-Id\", true)"));
     }
 
     @Test

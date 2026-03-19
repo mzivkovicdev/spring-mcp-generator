@@ -271,6 +271,7 @@ class OpenApiCanonicalModelReaderTest {
 
         assertEquals("header", fields.get("header.x_request_id").source());
         assertEquals("string", fields.get("header.x_request_id").type());
+        assertEquals("X-Request-Id", fields.get("header.x_request_id").wireName());
 
         assertTrue(fields.get("customerId").required());
         assertTrue(fields.get("metadata.channel").required());

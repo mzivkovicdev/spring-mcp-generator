@@ -315,6 +315,7 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
             String itemType = extractArrayItemType(schemaType);
             String schemaRef = resolveSchemaRefName(schema, schemaType);
             boolean required = "path".equals(location) || Boolean.TRUE.equals(parameter.getRequired());
+            String wireName = "header".equals(location) ? safe(parameter.getName()) : "";
             Schema<?> resolvedParameterSchema = resolveSchemaReferenceSchema(
                     schema,
                     componentSchemas,
@@ -329,7 +330,8 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
                     description,
                     location,
                     itemType,
-                    schemaRef
+                    schemaRef,
+                    wireName
             ));
         }
 

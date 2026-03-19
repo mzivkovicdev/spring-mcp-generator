@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import dev.markozivkovic.springmcpgenerator.codegen.template.FreemarkerTemplateRenderer;
 import dev.markozivkovic.springmcpgenerator.codegen.template.TemplateRenderer;
@@ -33,7 +34,8 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
     private static final Set<String> SUPPORTED_RUNTIME_REQUEST_BODY_METHODS = Set.of("POST", "PUT", "PATCH");
     private static final String SUPPORTED_RUNTIME_HTTP_METHODS_TEXT = "GET, POST, PUT, PATCH, DELETE";
     private static final String SUPPORTED_RUNTIME_REQUEST_BODY_METHODS_TEXT = "POST, PUT, PATCH";
-    private static final Set<String> SUPPORTED_RUNTIME_INPUT_SOURCES = Set.of("path", "query", "requestBody", "argument");
+    private static final Set<String> SUPPORTED_RUNTIME_INPUT_SOURCES = Set.of("path", "query", "header", "requestBody", "argument");
+    private static final Pattern HEADER_NAME_PATTERN = Pattern.compile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$");
 
     private final TemplateRenderer templateRenderer;
 
@@ -259,6 +261,7 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
 
         final List<ClientParameterTemplateModel> pathFields = new ArrayList<>();
         final List<ClientParameterTemplateModel> queryFields = new ArrayList<>();
+        final List<ClientHeaderTemplateModel> headerFields = new ArrayList<>();
         final List<ClientBodyFieldTemplateModel> bodyFields = new ArrayList<>();
 
         tool.inputSchema().fields().forEach(field -> {
@@ -266,12 +269,13 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
             if (!SUPPORTED_RUNTIME_INPUT_SOURCES.contains(source)) {
                 throw new GeneratorValidationException("Operation " + tool.operationId()
                         + " uses unsupported input source for generated runtime delegation: " + source
-                        + ". Supported in this iteration: path, query, requestBody, argument.");
+                        + ". Supported in this iteration: path, query, header, requestBody, argument.");
             }
 
             switch (source) {
                 case "path" -> pathFields.add(toClientParameterField(field, "path", tool.operationId()));
                 case "query" -> queryFields.add(toClientParameterField(field, "query", tool.operationId()));
+                case "header" -> headerFields.add(toClientHeaderField(field, tool.operationId()));
                 case "requestBody" -> {
                     if (!SUPPORTED_RUNTIME_REQUEST_BODY_METHODS.contains(method)) {
                         throw new GeneratorValidationException("Operation " + tool.operationId()
@@ -304,7 +308,7 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
                 tool.auditPolicy().maskFields(), tool.rateLimitPolicy().requestsPerMinute(),
                 tool.operationId(), clientMethodName, responseNoContent, tool.outputSchema().schemaType(), inputFields,
                 outputFields,
-                List.copyOf(pathFields), List.copyOf(queryFields), List.copyOf(bodyFields)
+                List.copyOf(pathFields), List.copyOf(queryFields), List.copyOf(headerFields), List.copyOf(bodyFields)
         );
     }
 
@@ -449,6 +453,33 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
         return new ClientBodyFieldTemplateModel(field.name(), field.required());
     }
 
+    private ClientHeaderTemplateModel toClientHeaderField(final SchemaField field, final String operationId) {
+        final String prefix = "header.";
+        final String inputName = field.name();
+        if (inputName == null || !inputName.startsWith(prefix) || inputName.length() <= prefix.length()) {
+            throw new GeneratorValidationException("Operation " + operationId + " has invalid header input field name '"
+                    + inputName + "'. Expected format: header.<name>.");
+        }
+
+        String headerName = field.wireName();
+        if (headerName == null || headerName.isBlank()) {
+            headerName = inputName.substring(prefix.length()).replace('_', '-');
+        }
+        headerName = headerName.trim();
+
+        if (headerName.isBlank()) {
+            throw new GeneratorValidationException("Operation " + operationId
+                    + " has header field '" + inputName + "' with blank outbound header name.");
+        }
+        if (!HEADER_NAME_PATTERN.matcher(headerName).matches()) {
+            throw new GeneratorValidationException("Operation " + operationId
+                    + " has header field '" + inputName + "' with invalid outbound header name: " + headerName
+                    + ". Header names must match HTTP token syntax.");
+        }
+
+        return new ClientHeaderTemplateModel(inputName, headerName, field.required());
+    }
+
     public record ToolTemplateModel(
             String className,
             String toolName,
@@ -471,6 +502,7 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
             List<OutputFieldTemplateModel> outputFields,
             List<ClientParameterTemplateModel> pathFields,
             List<ClientParameterTemplateModel> queryFields,
+            List<ClientHeaderTemplateModel> headerFields,
             List<ClientBodyFieldTemplateModel> bodyFields
     ) {
     }
@@ -496,6 +528,9 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
     }
 
     public record ClientParameterTemplateModel(String inputName, String parameterName, boolean required) {
+    }
+
+    public record ClientHeaderTemplateModel(String inputName, String headerName, boolean required) {
     }
 
     public record ClientBodyFieldTemplateModel(String inputName, boolean required) {

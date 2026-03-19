@@ -375,7 +375,10 @@ public class SpringControllerScanner {
                         toPrimitiveInputType(parameter.getParameterizedType(), context(controllerClass, method, "request header")),
                         required,
                         "",
-                        "header"
+                        "header",
+                        "",
+                        "",
+                        parameterName
                 ));
                 continue;
             }

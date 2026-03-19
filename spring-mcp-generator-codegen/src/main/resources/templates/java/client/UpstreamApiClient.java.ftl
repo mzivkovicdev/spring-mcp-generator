@@ -56,21 +56,29 @@ public class UpstreamApiClient {
                 input,
                 List.of(<#list tool.queryFields as field>new ParameterBinding("${field.inputName?j_string}", "${field.parameterName?j_string}", ${field.required?c})<#if field_has_next>, </#if></#list>)
         );
+        Map<String, String> outboundHeaders = buildHeaders(
+                input,
+                List.of(<#list tool.headerFields as field>new HeaderBinding("${field.inputName?j_string}", "${field.headerName?j_string}", ${field.required?c})<#if field_has_next>, </#if></#list>)
+        );
 
 <#if tool.httpMethod == "GET">
+        RestClient.RequestHeadersSpec<?> request = this.restClient.get().uri(uri);
+        applyHeaders(request, outboundHeaders);
 <#if tool.responseNoContent>
-        this.restClient.get().uri(uri).retrieve().toBodilessEntity();
+        request.retrieve().toBodilessEntity();
         return noContentResponse();
 <#else>
-        Object responseBody = this.restClient.get().uri(uri).retrieve().body(Object.class);
+        Object responseBody = request.retrieve().body(Object.class);
         return toOutputMap(responseBody);
 </#if>
 <#elseif tool.httpMethod == "DELETE">
+        RestClient.RequestHeadersSpec<?> request = this.restClient.delete().uri(uri);
+        applyHeaders(request, outboundHeaders);
 <#if tool.responseNoContent>
-        this.restClient.delete().uri(uri).retrieve().toBodilessEntity();
+        request.retrieve().toBodilessEntity();
         return noContentResponse();
 <#else>
-        Object responseBody = this.restClient.delete().uri(uri).retrieve().body(Object.class);
+        Object responseBody = request.retrieve().body(Object.class);
         return toOutputMap(responseBody);
 </#if>
 <#elseif tool.httpMethod == "POST" || tool.httpMethod == "PUT" || tool.httpMethod == "PATCH">
@@ -80,6 +88,7 @@ public class UpstreamApiClient {
         );
 
         RestClient.RequestBodySpec request = <#if tool.httpMethod == "POST">this.restClient.post().uri(uri)<#elseif tool.httpMethod == "PUT">this.restClient.put().uri(uri)<#else>this.restClient.patch().uri(uri)</#if>;
+        applyHeaders(request, outboundHeaders);
         RestClient.ResponseSpec responseSpec;
         if (requestBody.isEmpty()) {
             responseSpec = request.retrieve();
@@ -121,6 +130,25 @@ public class UpstreamApiClient {
             builder.queryParam(binding.parameterName(), value);
         }
         return builder.build(true).toUriString();
+    }
+
+    private Map<String, String> buildHeaders(Map<String, Object> input, List<HeaderBinding> headerBindings) {
+        Map<String, String> headers = new LinkedHashMap<>();
+        for (HeaderBinding binding : headerBindings) {
+            Object value = binding.required() ? requireInput(input, binding.inputName()) : input.get(binding.inputName());
+            if (value == null) {
+                continue;
+            }
+            headers.put(binding.headerName(), String.valueOf(value));
+        }
+        return headers;
+    }
+
+    private void applyHeaders(RestClient.RequestHeadersSpec<?> request, Map<String, String> headerBindings) {
+        if (headerBindings.isEmpty()) {
+            return;
+        }
+        request.headers(httpHeaders -> headerBindings.forEach(httpHeaders::set));
     }
 
     private Map<String, Object> buildRequestBody(Map<String, Object> input, List<BodyField> bodyFields) {
@@ -183,6 +211,9 @@ public class UpstreamApiClient {
     }
 
     private record ParameterBinding(String inputName, String parameterName, boolean required) {
+    }
+
+    private record HeaderBinding(String inputName, String headerName, boolean required) {
     }
 
     private record BodyField(String inputName, boolean required) {

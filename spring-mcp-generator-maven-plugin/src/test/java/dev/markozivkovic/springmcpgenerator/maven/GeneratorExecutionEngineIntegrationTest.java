@@ -78,6 +78,15 @@ class GeneratorExecutionEngineIntegrationTest {
                           in: query
                           schema:
                             type: boolean
+                        - name: X-Request-Id
+                          in: header
+                          required: true
+                          schema:
+                            type: string
+                        - name: X-Trace-Id
+                          in: header
+                          schema:
+                            type: string
                       responses:
                         '200':
                           description: OK
@@ -154,6 +163,8 @@ class GeneratorExecutionEngineIntegrationTest {
         assertTrue(clientContent.contains("case \"getOrder\" -> getOrder(safeInput);"));
         assertTrue(clientContent.contains("this.restClient.post().uri(uri)"));
         assertTrue(clientContent.contains("this.restClient.get().uri(uri)"));
+        assertTrue(clientContent.contains("new HeaderBinding(\"header.x_request_id\", \"X-Request-Id\", true)"));
+        assertTrue(clientContent.contains("new HeaderBinding(\"header.x_trace_id\", \"X-Trace-Id\", false)"));
 
         writeGeneratedRuntimeFlowTest(output, "dev.markozivkovic.generated.orders");
 
@@ -176,6 +187,7 @@ class GeneratorExecutionEngineIntegrationTest {
                 import org.springframework.web.bind.annotation.PathVariable;
                 import org.springframework.web.bind.annotation.PostMapping;
                 import org.springframework.web.bind.annotation.RequestBody;
+                import org.springframework.web.bind.annotation.RequestHeader;
                 import org.springframework.web.bind.annotation.RequestMapping;
                 import org.springframework.web.bind.annotation.RequestParam;
                 import org.springframework.web.bind.annotation.RestController;
@@ -187,7 +199,9 @@ class GeneratorExecutionEngineIntegrationTest {
                     @GetMapping("/{orderId}")
                     public ResponseEntity<OrderResponse> getOrder(
                             @PathVariable("orderId") String orderId,
-                            @RequestParam(name = "includeHistory", required = false) boolean includeHistory
+                            @RequestParam(name = "includeHistory", required = false) boolean includeHistory,
+                            @RequestHeader(name = "X-Tenant-Id") String tenantId,
+                            @RequestHeader(name = "X-Trace-Id", required = false) String traceId
                     ) {
                         return ResponseEntity.ok(new OrderResponse());
                     }
@@ -263,8 +277,12 @@ class GeneratorExecutionEngineIntegrationTest {
                 "src/main/java/dev/markozivkovic/generated/controllers/tools/OrdersControllerCreateOrderToolHandler.java"));
         assertTrue(clientContent.contains("case \"OrdersController.createOrder\" -> ordersControllerCreateOrder(safeInput);"));
         assertTrue(clientContent.contains("case \"OrdersController.getOrder\" -> ordersControllerGetOrder(safeInput);"));
+        assertTrue(clientContent.contains("new HeaderBinding(\"header.x_tenant_id\", \"X-Tenant-Id\", true)"));
+        assertTrue(clientContent.contains("new HeaderBinding(\"header.x_trace_id\", \"X-Trace-Id\", false)"));
         assertTrue(createHandlerContent.contains("\"internal\""));
         assertTrue(createHandlerContent.contains("List.of(\"customerId\")"));
+
+        writeGeneratedControllerRuntimeFlowTest(output, "dev.markozivkovic.generated.controllers");
 
         int buildExitCode = runMavenBuild(output, tempDir.resolve("generated-m2-controllers"));
         assertEquals(0, buildExitCode, "Controller-generated project build failed. See stderr/stdout in test logs.");
@@ -519,7 +537,8 @@ class GeneratorExecutionEngineIntegrationTest {
         assertTrue(clientContent.contains("this.restClient.get().uri(uri)"));
         assertTrue(clientContent.contains("this.restClient.post().uri(uri)"));
         assertTrue(clientContent.contains("this.restClient.put().uri(uri)"));
-        assertTrue(clientContent.contains("this.restClient.delete().uri(uri).retrieve().toBodilessEntity()"));
+        assertTrue(clientContent.contains("RestClient.RequestHeadersSpec<?> request = this.restClient.delete().uri(uri);"));
+        assertTrue(clientContent.contains("request.retrieve().toBodilessEntity()"));
 
         writeGeneratedCrudRuntimeFlowTest(output, "dev.markozivkovic.generated.crud");
         int buildExitCode = runMavenBuild(output, tempDir.resolve("generated-m2-crud"));
@@ -729,6 +748,7 @@ class GeneratorExecutionEngineIntegrationTest {
                 import java.nio.charset.StandardCharsets;
                 import java.util.LinkedHashMap;
                 import java.util.List;
+                import java.util.Locale;
                 import java.util.Map;
                 import java.util.concurrent.atomic.AtomicInteger;
                 import java.util.concurrent.atomic.AtomicReference;
@@ -751,10 +771,14 @@ class GeneratorExecutionEngineIntegrationTest {
                         server = HttpServer.create(new InetSocketAddress(0), 0);
                         server.createContext("/", exchange -> {
                             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                            Map<String, List<String>> headers = new LinkedHashMap<>();
+                            exchange.getRequestHeaders().forEach((name, values) ->
+                                    headers.put(name.toLowerCase(Locale.ROOT), List.copyOf(values)));
                             lastRequest.set(new CapturedRequest(
                                     exchange.getRequestMethod(),
                                     exchange.getRequestURI().toString(),
-                                    body
+                                    body,
+                                    headers
                             ));
 
                             byte[] response = "{\\"status\\":\\"ok\\"}".getBytes(StandardCharsets.UTF_8);
@@ -800,11 +824,12 @@ class GeneratorExecutionEngineIntegrationTest {
                     }
 
                     @Test
-                    void getToolHandlerDelegatesAndBuildsPathAndQuery() {
+                    void getToolHandlerDelegatesAndBuildsPathQueryAndRequiredHeader() {
                         GetOrderCustomToolHandler handler = new GetOrderCustomToolHandler(client, governance);
                         Map<String, Object> result = handler.handle(Map.of(
                                 "path.orderId", "ord-9",
-                                "query.includeHistory", true
+                                "query.includeHistory", true,
+                                "header.x_request_id", "req-9"
                         ));
 
                         CapturedRequest request = lastRequest.get();
@@ -812,7 +837,39 @@ class GeneratorExecutionEngineIntegrationTest {
                         assertEquals("GET", request.method());
                         assertEquals("/orders/ord-9?includeHistory=true", request.pathAndQuery());
                         assertEquals("", request.body());
+                        assertEquals("req-9", request.headers().get("x-request-id").get(0));
+                        assertNull(request.headers().get("x-trace-id"));
                         assertEquals("ok", result.get("status"));
+                    }
+
+                    @Test
+                    void getToolHandlerForwardsOptionalHeaderWhenProvided() {
+                        GetOrderCustomToolHandler handler = new GetOrderCustomToolHandler(client, governance);
+                        Map<String, Object> result = handler.handle(Map.of(
+                                "path.orderId", "ord-7",
+                                "query.includeHistory", false,
+                                "header.x_request_id", "req-7",
+                                "header.x_trace_id", "trace-7"
+                        ));
+
+                        CapturedRequest request = lastRequest.get();
+                        assertNotNull(request);
+                        assertEquals("trace-7", request.headers().get("x-trace-id").get(0));
+                        assertEquals("ok", result.get("status"));
+                    }
+
+                    @Test
+                    void getToolHandlerFailsWhenRequiredHeaderMissing() {
+                        GetOrderCustomToolHandler handler = new GetOrderCustomToolHandler(client, governance);
+
+                        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                                () -> handler.handle(Map.of(
+                                        "path.orderId", "ord-9",
+                                        "query.includeHistory", true
+                                )));
+
+                        assertTrue(ex.getMessage().contains("header.x_request_id"));
+                        assertNull(lastRequest.get());
                     }
 
                     @Test
@@ -953,7 +1010,144 @@ class GeneratorExecutionEngineIntegrationTest {
                         }
                     }
 
-                    private record CapturedRequest(String method, String pathAndQuery, String body) {
+                    private record CapturedRequest(
+                            String method,
+                            String pathAndQuery,
+                            String body,
+                            Map<String, List<String>> headers
+                    ) {
+                    }
+                }
+                """.formatted(basePackage));
+    }
+
+    private void writeGeneratedControllerRuntimeFlowTest(Path generatedProject, String basePackage) throws Exception {
+        String packagePath = basePackage.replace('.', '/');
+        Path testFile = generatedProject.resolve(
+                "src/test/java/" + packagePath + "/runtime/GeneratedControllerRuntimeHeaderFlowTest.java");
+        Files.createDirectories(testFile.getParent());
+
+        Files.writeString(testFile, """
+                package %1$s.runtime;
+
+                import %1$s.client.UpstreamApiClient;
+                import %1$s.config.UpstreamApiProperties;
+                import %1$s.governance.DefaultToolAuthorizer;
+                import %1$s.governance.InMemoryToolRateLimiter;
+                import %1$s.governance.LoggingToolAuditHook;
+                import %1$s.governance.ToolInvocationGovernance;
+                import %1$s.tools.OrdersControllerGetOrderToolHandler;
+                import com.sun.net.httpserver.HttpServer;
+                import org.junit.jupiter.api.AfterEach;
+                import org.junit.jupiter.api.BeforeEach;
+                import org.junit.jupiter.api.Test;
+                import org.springframework.web.client.RestClient;
+
+                import java.io.OutputStream;
+                import java.net.InetSocketAddress;
+                import java.nio.charset.StandardCharsets;
+                import java.util.LinkedHashMap;
+                import java.util.List;
+                import java.util.Locale;
+                import java.util.Map;
+                import java.util.concurrent.atomic.AtomicReference;
+
+                import static org.junit.jupiter.api.Assertions.assertEquals;
+                import static org.junit.jupiter.api.Assertions.assertNotNull;
+                import static org.junit.jupiter.api.Assertions.assertNull;
+                import static org.junit.jupiter.api.Assertions.assertThrows;
+                import static org.junit.jupiter.api.Assertions.assertTrue;
+
+                class GeneratedControllerRuntimeHeaderFlowTest {
+
+                    private final AtomicReference<CapturedRequest> lastRequest = new AtomicReference<>();
+                    private HttpServer server;
+                    private UpstreamApiClient client;
+                    private ToolInvocationGovernance governance;
+
+                    @BeforeEach
+                    void setUp() throws Exception {
+                        server = HttpServer.create(new InetSocketAddress(0), 0);
+                        server.createContext("/", exchange -> {
+                            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                            Map<String, List<String>> headers = new LinkedHashMap<>();
+                            exchange.getRequestHeaders().forEach((name, values) ->
+                                    headers.put(name.toLowerCase(Locale.ROOT), List.copyOf(values)));
+                            lastRequest.set(new CapturedRequest(
+                                    exchange.getRequestMethod(),
+                                    exchange.getRequestURI().toString(),
+                                    body,
+                                    headers
+                            ));
+
+                            byte[] response = "{\\"id\\":\\"ord-1\\"}".getBytes(StandardCharsets.UTF_8);
+                            exchange.getResponseHeaders().set("Content-Type", "application/json");
+                            exchange.sendResponseHeaders(200, response.length);
+                            try (OutputStream outputStream = exchange.getResponseBody()) {
+                                outputStream.write(response);
+                            }
+                        });
+                        server.start();
+
+                        UpstreamApiProperties properties = new UpstreamApiProperties();
+                        properties.setBaseUrl("http://localhost:" + server.getAddress().getPort());
+                        properties.setConnectTimeoutMs(1000);
+                        properties.setReadTimeoutMs(3000);
+                        client = new UpstreamApiClient(RestClient.builder(), properties);
+                        governance = new ToolInvocationGovernance(
+                                new DefaultToolAuthorizer(),
+                                new InMemoryToolRateLimiter(),
+                                new LoggingToolAuditHook()
+                        );
+                    }
+
+                    @AfterEach
+                    void tearDown() {
+                        if (server != null) {
+                            server.stop(0);
+                        }
+                    }
+
+                    @Test
+                    void getToolHandlerDelegatesHeadersPathAndQuery() {
+                        OrdersControllerGetOrderToolHandler handler = new OrdersControllerGetOrderToolHandler(client, governance);
+                        Map<String, Object> result = handler.handle(Map.of(
+                                "path.orderId", "ord-1",
+                                "query.includeHistory", true,
+                                "header.x_tenant_id", "tenant-a",
+                                "header.x_trace_id", "trace-1"
+                        ));
+
+                        CapturedRequest request = lastRequest.get();
+                        assertNotNull(request);
+                        assertEquals("GET", request.method());
+                        assertEquals("/orders/ord-1?includeHistory=true", request.pathAndQuery());
+                        assertEquals("", request.body());
+                        assertEquals("tenant-a", request.headers().get("x-tenant-id").get(0));
+                        assertEquals("trace-1", request.headers().get("x-trace-id").get(0));
+                        assertEquals("ord-1", result.get("id"));
+                    }
+
+                    @Test
+                    void getToolHandlerFailsWhenRequiredHeaderIsMissing() {
+                        OrdersControllerGetOrderToolHandler handler = new OrdersControllerGetOrderToolHandler(client, governance);
+
+                        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                                () -> handler.handle(Map.of(
+                                        "path.orderId", "ord-1",
+                                        "query.includeHistory", false
+                                )));
+
+                        assertTrue(ex.getMessage().contains("header.x_tenant_id"));
+                        assertNull(lastRequest.get());
+                    }
+
+                    private record CapturedRequest(
+                            String method,
+                            String pathAndQuery,
+                            String body,
+                            Map<String, List<String>> headers
+                    ) {
                     }
                 }
                 """.formatted(basePackage));
