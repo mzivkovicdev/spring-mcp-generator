@@ -11,14 +11,20 @@ public class DefaultToolAuthorizer implements ToolAuthorizer {
 
     @Override
     public void authorize(ToolRegistration registration, Map<String, Object> input) {
+        authorize(ToolAuthorizationRequest.from(registration, input));
+    }
+
+    @Override
+    public void authorize(ToolAuthorizationRequest request) {
+        ToolRegistration registration = request.registration();
         if (!registration.authRequired()) {
             return;
         }
 
-        Map<String, Object> safeInput = input == null ? Map.of() : input;
-        Object subject = safeInput.get("auth.subject");
-        if (subject == null || String.valueOf(subject).isBlank()) {
-            throw ToolGovernanceException.authenticationRequired(registration.name());
+        if (request.authenticated() && request.subject() != null && !request.subject().isBlank()) {
+            return;
         }
+
+        throw ToolGovernanceException.authenticationRequired(registration.name());
     }
 }

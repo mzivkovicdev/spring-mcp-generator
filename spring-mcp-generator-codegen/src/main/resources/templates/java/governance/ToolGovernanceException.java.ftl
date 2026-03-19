@@ -40,7 +40,8 @@ public class ToolGovernanceException extends RuntimeException {
         return new ToolGovernanceException(
                 toolName,
                 Reason.AUTH_REQUIRED,
-                "Tool '" + toolName + "' requires authentication. Provide input field 'auth.subject' "
+                "Tool '" + toolName + "' requires authentication. Provide input field 'auth.subject', "
+                        + "configure Spring Security Authentication in the runtime context, "
                         + "or replace ToolAuthorizer with a project-specific implementation."
         );
     }

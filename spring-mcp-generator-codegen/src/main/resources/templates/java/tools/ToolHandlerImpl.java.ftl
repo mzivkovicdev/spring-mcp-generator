@@ -41,7 +41,7 @@ public class ${tool.className} implements ToolHandler {
     @Override
     public Map<String, Object> handle(Map<String, Object> input) {
         ToolRegistration registration = registration();
-        governance.beforeInvocation(registration, input);
+        Map<String, Object> governedInput = governance.beforeInvocation(registration, input);
 
         // Input fields inferred from canonical mapping:
 <#if tool.inputFields?size == 0>
@@ -60,11 +60,11 @@ public class ${tool.className} implements ToolHandler {
 </#list>
 </#if>
         try {
-            Map<String, Object> output = upstreamApiClient.invoke("${tool.operationId?j_string}", input);
-            governance.onInvocationSuccess(registration, input, output);
+            Map<String, Object> output = upstreamApiClient.invoke("${tool.operationId?j_string}", governedInput);
+            governance.onInvocationSuccess(registration, governedInput, output);
             return output;
         } catch (RuntimeException ex) {
-            governance.onInvocationFailure(registration, input, ex);
+            governance.onInvocationFailure(registration, governedInput, ex);
             throw ex;
         }
     }

@@ -46,7 +46,10 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/ToolInvocationGovernance.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/ToolGovernanceException.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/AuditMasking.java")));
+        assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/ToolAuthorizer.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/DefaultToolAuthorizer.java")));
+        assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/ToolAuthorizationRequest.java")));
+        assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/SpringSecurityAuthenticationResolver.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/ToolAuditEvent.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/ToolAuditSink.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("governance/JsonLinesFileToolAuditSink.java")));
@@ -81,8 +84,14 @@ class SpringBootMcpProjectGeneratorTest {
                 "src/main/java/dev/markozivkovic/generated/orders/governance/ToolAuditSink.java");
         final Path fileAuditSink = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/governance/JsonLinesFileToolAuditSink.java");
+        final Path toolAuthorizer = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/governance/ToolAuthorizer.java");
         final Path authorizer = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/governance/DefaultToolAuthorizer.java");
+        final Path authorizationRequest = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/governance/ToolAuthorizationRequest.java");
+        final Path springSecurityResolver = tempDir.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/governance/SpringSecurityAuthenticationResolver.java");
         final Path auditHook = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/governance/LoggingToolAuditHook.java");
         final Path toolRateLimitRequest = tempDir.resolve(
@@ -109,7 +118,10 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(Files.exists(auditEvent));
         assertTrue(Files.exists(auditSink));
         assertTrue(Files.exists(fileAuditSink));
+        assertTrue(Files.exists(toolAuthorizer));
         assertTrue(Files.exists(authorizer));
+        assertTrue(Files.exists(authorizationRequest));
+        assertTrue(Files.exists(springSecurityResolver));
         assertTrue(Files.exists(auditHook));
         assertTrue(Files.exists(toolRateLimitRequest));
         assertTrue(Files.exists(toolRateLimitDecision));
@@ -130,7 +142,10 @@ class SpringBootMcpProjectGeneratorTest {
         final String auditEventContent = Files.readString(auditEvent);
         final String auditSinkContent = Files.readString(auditSink);
         final String fileAuditSinkContent = Files.readString(fileAuditSink);
+        final String toolAuthorizerContent = Files.readString(toolAuthorizer);
         final String authorizerContent = Files.readString(authorizer);
+        final String authorizationRequestContent = Files.readString(authorizationRequest);
+        final String springSecurityResolverContent = Files.readString(springSecurityResolver);
         final String auditHookContent = Files.readString(auditHook);
         final String toolRateLimitRequestContent = Files.readString(toolRateLimitRequest);
         final String toolRateLimitDecisionContent = Files.readString(toolRateLimitDecision);
@@ -158,15 +173,15 @@ class SpringBootMcpProjectGeneratorTest {
 
         assertTrue(createHandlerContent.contains("private final UpstreamApiClient upstreamApiClient;"));
         assertTrue(createHandlerContent.contains("private final ToolInvocationGovernance governance;"));
-        assertTrue(createHandlerContent.contains("governance.beforeInvocation(registration, input);"));
-        assertTrue(createHandlerContent.contains("governance.onInvocationSuccess(registration, input, output);"));
-        assertTrue(createHandlerContent.contains("governance.onInvocationFailure(registration, input, ex);"));
-        assertTrue(createHandlerContent.contains("Map<String, Object> output = upstreamApiClient.invoke(\"createOrder\", input);"));
+        assertTrue(createHandlerContent.contains("Map<String, Object> governedInput = governance.beforeInvocation(registration, input);"));
+        assertTrue(createHandlerContent.contains("governance.onInvocationSuccess(registration, governedInput, output);"));
+        assertTrue(createHandlerContent.contains("governance.onInvocationFailure(registration, governedInput, ex);"));
+        assertTrue(createHandlerContent.contains("Map<String, Object> output = upstreamApiClient.invoke(\"createOrder\", governedInput);"));
         assertTrue(createHandlerContent.contains("List.of(\"creditCardNumber\")"));
         assertTrue(createHandlerContent.contains("\"public\""));
-        assertTrue(listHandlerContent.contains("Map<String, Object> output = upstreamApiClient.invoke(\"listOrders\", input);"));
-        assertTrue(updateHandlerContent.contains("Map<String, Object> output = upstreamApiClient.invoke(\"updateOrder\", input);"));
-        assertTrue(deleteHandlerContent.contains("Map<String, Object> output = upstreamApiClient.invoke(\"deleteOrder\", input);"));
+        assertTrue(listHandlerContent.contains("Map<String, Object> output = upstreamApiClient.invoke(\"listOrders\", governedInput);"));
+        assertTrue(updateHandlerContent.contains("Map<String, Object> output = upstreamApiClient.invoke(\"updateOrder\", governedInput);"));
+        assertTrue(deleteHandlerContent.contains("Map<String, Object> output = upstreamApiClient.invoke(\"deleteOrder\", governedInput);"));
         assertTrue(mcpConfigContent.contains("registration.enabled() && registration.exposed()"));
 
         assertTrue(toolRegistrationContent.contains("boolean enabled"));
@@ -174,16 +189,25 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(toolRegistrationContent.contains("String exposureLevel"));
         assertTrue(toolRegistrationContent.contains("boolean authRequired"));
         assertTrue(toolRegistrationContent.contains("List<String> auditMaskFields"));
-        assertTrue(governanceContent.contains("authorizer.authorize(registration, safeInput);"));
-        assertTrue(governanceContent.contains("ToolRateLimitRequest.from(registration, safeInput);"));
+        assertTrue(governanceContent.contains("ToolAuthorizationRequest.from(registration, safeInput);"));
+        assertTrue(governanceContent.contains("governedInput = authorizationRequest.input();"));
+        assertTrue(governanceContent.contains("authorizer.authorize(authorizationRequest);"));
+        assertTrue(governanceContent.contains("ToolRateLimitRequest.from(registration, governedInput);"));
         assertTrue(governanceContent.contains("rateLimiter.evaluate(rateLimitRequest);"));
         assertTrue(governanceContent.contains("ToolGovernanceException.rateLimitExceeded("));
-        assertTrue(governanceContent.contains("auditHook.onInvocationStart(registration, safeInput);"));
+        assertTrue(governanceContent.contains("auditHook.onInvocationStart(registration, governedInput);"));
         assertTrue(governanceContent.contains("ToolGovernanceException.disabledOrNotExposed"));
         assertTrue(governanceContent.contains("auditFailureSafely"));
         assertTrue(governanceExceptionContent.contains("enum Reason"));
         assertTrue(governanceExceptionContent.contains("AUTH_REQUIRED"));
+        assertTrue(toolAuthorizerContent.contains("default void authorize(ToolAuthorizationRequest request)"));
+        assertTrue(toolAuthorizerContent.contains("authorize(request.registration(), request.input())"));
         assertTrue(authorizerContent.contains("ToolGovernanceException.authenticationRequired"));
+        assertTrue(authorizerContent.contains("authorize(ToolAuthorizationRequest.from(registration, input))"));
+        assertTrue(authorizationRequestContent.contains("SpringSecurityAuthenticationResolver.resolve()"));
+        assertTrue(authorizationRequestContent.contains("normalizedInput.put(\"auth.subject\", resolvedAuthentication.subject())"));
+        assertTrue(springSecurityResolverContent.contains("Class.forName(\"org.springframework.security.core.context.SecurityContextHolder\")"));
+        assertTrue(springSecurityResolverContent.contains("record ResolvedAuthentication"));
         assertTrue(auditEventContent.contains("enum Outcome"));
         assertTrue(auditEventContent.contains("START"));
         assertTrue(auditSinkContent.contains("void write(ToolAuditEvent event);"));

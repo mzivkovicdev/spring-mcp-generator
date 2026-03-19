@@ -48,6 +48,7 @@ generated:
    `mvn spring-boot:run`
 3. Integrate concrete MCP runtime bindings in `config/McpServerConfiguration.java`.
 4. Customize governance hooks in `governance/` for project-specific auth/audit/rate-limit behavior.
+   - Auth checks build `ToolAuthorizationRequest`; they use `auth.subject` from tool input or resolve subject from Spring Security context when available.
    - Audit events are persisted through `governance/ToolAuditSink`.
    - Default sink: `governance/JsonLinesFileToolAuditSink` writing JSON lines to `generated.mcp.governance.audit.sink.file-path`.
    - Rate limiting evaluates `ToolRateLimitRequest` and returns `ToolRateLimitDecision` for explicit allow/deny diagnostics.

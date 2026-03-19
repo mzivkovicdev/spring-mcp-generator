@@ -154,9 +154,9 @@ class GeneratorExecutionEngineIntegrationTest {
         String getHandlerContent = Files.readString(getHandler);
         String clientContent = Files.readString(client);
 
-        assertTrue(createHandlerContent.contains("Map<String, Object> output = upstreamApiClient.invoke(\"createOrder\", input);"));
-        assertTrue(getHandlerContent.contains("Map<String, Object> output = upstreamApiClient.invoke(\"getOrder\", input);"));
-        assertTrue(createHandlerContent.contains("governance.beforeInvocation(registration, input);"));
+        assertTrue(createHandlerContent.contains("Map<String, Object> output = upstreamApiClient.invoke(\"createOrder\", governedInput);"));
+        assertTrue(getHandlerContent.contains("Map<String, Object> output = upstreamApiClient.invoke(\"getOrder\", governedInput);"));
+        assertTrue(createHandlerContent.contains("Map<String, Object> governedInput = governance.beforeInvocation(registration, input);"));
         assertTrue(createHandlerContent.contains("\"internal\""));
         assertTrue(createHandlerContent.contains("List.of(\"customerId\")"));
         assertTrue(clientContent.contains("case \"createOrder\" -> createOrder(safeInput);"));
@@ -801,6 +801,7 @@ class GeneratorExecutionEngineIntegrationTest {
                 import %1$s.governance.ToolAuditEvent;
                 import %1$s.governance.ToolAuditHook;
                 import %1$s.governance.ToolAuditSink;
+                import %1$s.governance.ToolAuthorizationRequest;
                 import %1$s.governance.ToolAuthorizer;
                 import %1$s.governance.ToolGovernanceException;
                 import %1$s.governance.ToolInvocationGovernance;
@@ -813,6 +814,10 @@ class GeneratorExecutionEngineIntegrationTest {
                 import org.junit.jupiter.api.AfterEach;
                 import org.junit.jupiter.api.BeforeEach;
                 import org.junit.jupiter.api.Test;
+                import org.springframework.security.core.Authentication;
+                import org.springframework.security.core.SimpleGrantedAuthority;
+                import org.springframework.security.core.context.SecurityContext;
+                import org.springframework.security.core.context.SecurityContextHolder;
                 import org.springframework.web.client.RestClient;
 
                 import java.io.OutputStream;
@@ -841,6 +846,7 @@ class GeneratorExecutionEngineIntegrationTest {
 
                     @BeforeEach
                     void setUp() throws Exception {
+                        SecurityContextHolder.clearContext();
                         server = HttpServer.create(new InetSocketAddress(0), 0);
                         server.createContext("/", exchange -> {
                             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
@@ -877,6 +883,7 @@ class GeneratorExecutionEngineIntegrationTest {
 
                     @AfterEach
                     void tearDown() {
+                        SecurityContextHolder.clearContext();
                         if (server != null) {
                             server.stop(0);
                         }
@@ -953,20 +960,7 @@ class GeneratorExecutionEngineIntegrationTest {
                                 noOpRateLimiter(),
                                 auditHook
                         );
-                        ToolRegistration registration = new ToolRegistration(
-                                "secured_tool",
-                                "Secured tool",
-                                "POST",
-                                "/secured",
-                                true,
-                                true,
-                                "internal",
-                                List.of("security", "internal"),
-                                true,
-                                true,
-                                List.of("credentials.password"),
-                                null
-                        );
+                        ToolRegistration registration = securedRegistration();
 
                         ToolGovernanceException ex = assertThrows(ToolGovernanceException.class,
                                 () -> localGovernance.beforeInvocation(registration, Map.of(
@@ -977,6 +971,48 @@ class GeneratorExecutionEngineIntegrationTest {
                         assertEquals(0, auditHook.startCount.get());
                         assertEquals(1, auditHook.failureCount.get());
                         assertEquals("secret", auditHook.lastFailureInput.get("credentials.password"));
+                    }
+
+                    @Test
+                    void governanceUsesSpringSecurityAuthenticationWhenAvailable() {
+                        CapturingAuditHook auditHook = new CapturingAuditHook();
+                        ToolInvocationGovernance localGovernance = new ToolInvocationGovernance(
+                                new DefaultToolAuthorizer(),
+                                noOpRateLimiter(),
+                                auditHook
+                        );
+                        ToolRegistration registration = securedRegistration();
+                        SecurityContextHolder.setContext(new SecurityContext(new Authentication(
+                                "security-user",
+                                true,
+                                List.of(new SimpleGrantedAuthority("ROLE_USER"))
+                        )));
+
+                        Map<String, Object> governedInput = localGovernance.beforeInvocation(registration, Map.of(
+                                "credentials.password", "secret"
+                        ));
+
+                        assertEquals("security-user", governedInput.get("auth.subject"));
+                        assertTrue(((List<?>) governedInput.get("auth.authorities")).contains("ROLE_USER"));
+                        assertEquals(1, auditHook.startCount.get());
+                        assertEquals(0, auditHook.failureCount.get());
+                    }
+
+                    @Test
+                    void toolAuthorizationRequestPrefersExplicitSubjectOverSpringSecurity() {
+                        ToolRegistration registration = securedRegistration();
+                        SecurityContextHolder.setContext(new SecurityContext(new Authentication(
+                                "security-user",
+                                true,
+                                List.of(new SimpleGrantedAuthority("ROLE_USER"))
+                        )));
+
+                        ToolAuthorizationRequest request = ToolAuthorizationRequest.from(registration, Map.of(
+                                "auth.subject", "input-user"
+                        ));
+
+                        assertEquals("input-user", request.subject());
+                        assertEquals("input.auth.subject", request.subjectSource());
                     }
 
                     @Test
@@ -1185,6 +1221,23 @@ class GeneratorExecutionEngineIntegrationTest {
                         assertEquals(0, sink.events.size());
                     }
 
+                    private ToolRegistration securedRegistration() {
+                        return new ToolRegistration(
+                                "secured_tool",
+                                "Secured tool",
+                                "POST",
+                                "/secured",
+                                true,
+                                true,
+                                "internal",
+                                List.of("security", "internal"),
+                                true,
+                                true,
+                                List.of("credentials.password"),
+                                null
+                        );
+                    }
+
                     private ToolAuthorizer noOpAuthorizer() {
                         return (registration, input) -> {
                         };
@@ -1242,6 +1295,7 @@ class GeneratorExecutionEngineIntegrationTest {
                     }
                 }
                 """.formatted(basePackage));
+        writeSpringSecurityTestStubs(generatedProject);
     }
 
     private void writeGeneratedControllerRuntimeFlowTest(Path generatedProject, String basePackage) throws Exception {
@@ -1374,6 +1428,151 @@ class GeneratorExecutionEngineIntegrationTest {
                     }
                 }
                 """.formatted(basePackage));
+    }
+
+    private void writeSpringSecurityTestStubs(Path generatedProject) throws Exception {
+        Path grantedAuthority = generatedProject.resolve(
+                "src/test/java/org/springframework/security/core/GrantedAuthority.java");
+        Files.createDirectories(grantedAuthority.getParent());
+        Files.writeString(grantedAuthority, """
+                package org.springframework.security.core;
+
+                public interface GrantedAuthority {
+
+                    String getAuthority();
+                }
+                """);
+
+        Path simpleGrantedAuthority = generatedProject.resolve(
+                "src/test/java/org/springframework/security/core/SimpleGrantedAuthority.java");
+        Files.createDirectories(simpleGrantedAuthority.getParent());
+        Files.writeString(simpleGrantedAuthority, """
+                package org.springframework.security.core;
+
+                public class SimpleGrantedAuthority implements GrantedAuthority {
+
+                    private final String authority;
+
+                    public SimpleGrantedAuthority(String authority) {
+                        this.authority = authority;
+                    }
+
+                    @Override
+                    public String getAuthority() {
+                        return authority;
+                    }
+                }
+                """);
+
+        Path authentication = generatedProject.resolve(
+                "src/test/java/org/springframework/security/core/Authentication.java");
+        Files.createDirectories(authentication.getParent());
+        Files.writeString(authentication, """
+                package org.springframework.security.core;
+
+                import java.util.List;
+
+                public class Authentication {
+
+                    private final String name;
+                    private final boolean authenticated;
+                    private final List<GrantedAuthority> authorities;
+                    private final Object principal;
+
+                    public Authentication(String name, boolean authenticated, List<GrantedAuthority> authorities) {
+                        this(name, authenticated, authorities, name);
+                    }
+
+                    public Authentication(
+                            String name,
+                            boolean authenticated,
+                            List<GrantedAuthority> authorities,
+                            Object principal
+                    ) {
+                        this.name = name;
+                        this.authenticated = authenticated;
+                        this.authorities = authorities == null ? List.of() : List.copyOf(authorities);
+                        this.principal = principal;
+                    }
+
+                    public boolean isAuthenticated() {
+                        return authenticated;
+                    }
+
+                    public String getName() {
+                        return name;
+                    }
+
+                    public Object getPrincipal() {
+                        return principal;
+                    }
+
+                    public List<GrantedAuthority> getAuthorities() {
+                        return authorities;
+                    }
+                }
+                """);
+
+        Path securityContext = generatedProject.resolve(
+                "src/test/java/org/springframework/security/core/context/SecurityContext.java");
+        Files.createDirectories(securityContext.getParent());
+        Files.writeString(securityContext, """
+                package org.springframework.security.core.context;
+
+                import org.springframework.security.core.Authentication;
+
+                public class SecurityContext {
+
+                    private Authentication authentication;
+
+                    public SecurityContext() {
+                    }
+
+                    public SecurityContext(Authentication authentication) {
+                        this.authentication = authentication;
+                    }
+
+                    public Authentication getAuthentication() {
+                        return authentication;
+                    }
+
+                    public void setAuthentication(Authentication authentication) {
+                        this.authentication = authentication;
+                    }
+                }
+                """);
+
+        Path securityContextHolder = generatedProject.resolve(
+                "src/test/java/org/springframework/security/core/context/SecurityContextHolder.java");
+        Files.createDirectories(securityContextHolder.getParent());
+        Files.writeString(securityContextHolder, """
+                package org.springframework.security.core.context;
+
+                public final class SecurityContextHolder {
+
+                    private static final ThreadLocal<SecurityContext> CONTEXT =
+                            ThreadLocal.withInitial(SecurityContext::new);
+
+                    private SecurityContextHolder() {
+                    }
+
+                    public static SecurityContext getContext() {
+                        return CONTEXT.get();
+                    }
+
+                    public static void setContext(SecurityContext context) {
+                        if (context == null) {
+                            CONTEXT.remove();
+                            return;
+                        }
+                        CONTEXT.set(context);
+                    }
+
+                    public static void clearContext() {
+                        CONTEXT.remove();
+                    }
+                }
+                """);
     }
 
     private Path writeMultiFileUserApiFixture(Path rootDir) throws Exception {

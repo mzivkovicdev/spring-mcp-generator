@@ -121,6 +121,14 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
                 templateRenderer.render("java/governance/DefaultToolAuthorizer.java.ftl", javaModel(project.basePackage()))
         ));
         files.add(new GenerationFile(
+                "src/main/java/" + basePackagePath + "/governance/ToolAuthorizationRequest.java",
+                templateRenderer.render("java/governance/ToolAuthorizationRequest.java.ftl", javaModel(project.basePackage()))
+        ));
+        files.add(new GenerationFile(
+                "src/main/java/" + basePackagePath + "/governance/SpringSecurityAuthenticationResolver.java",
+                templateRenderer.render("java/governance/SpringSecurityAuthenticationResolver.java.ftl", javaModel(project.basePackage()))
+        ));
+        files.add(new GenerationFile(
                 "src/main/java/" + basePackagePath + "/governance/ToolAuditHook.java",
                 templateRenderer.render("java/governance/ToolAuditHook.java.ftl", javaModel(project.basePackage()))
         ));

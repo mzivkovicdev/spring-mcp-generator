@@ -23,12 +23,15 @@ public class ToolInvocationGovernance {
         this.auditHook = auditHook;
     }
 
-    public void beforeInvocation(ToolRegistration registration, Map<String, Object> input) {
+    public Map<String, Object> beforeInvocation(ToolRegistration registration, Map<String, Object> input) {
         Map<String, Object> safeInput = input == null ? Map.of() : input;
+        Map<String, Object> governedInput = safeInput;
         try {
             enforceEnabledAndExposed(registration);
-            authorizer.authorize(registration, safeInput);
-            ToolRateLimitRequest rateLimitRequest = ToolRateLimitRequest.from(registration, safeInput);
+            ToolAuthorizationRequest authorizationRequest = ToolAuthorizationRequest.from(registration, safeInput);
+            governedInput = authorizationRequest.input();
+            authorizer.authorize(authorizationRequest);
+            ToolRateLimitRequest rateLimitRequest = ToolRateLimitRequest.from(registration, governedInput);
             ToolRateLimitDecision rateLimitDecision = rateLimiter.evaluate(rateLimitRequest);
             if (rateLimitDecision == null) {
                 throw new IllegalStateException("ToolRateLimiter.evaluate returned null decision.");
@@ -40,9 +43,10 @@ public class ToolInvocationGovernance {
                         rateLimitDecision.diagnostic()
                 );
             }
-            auditHook.onInvocationStart(registration, safeInput);
+            auditHook.onInvocationStart(registration, governedInput);
+            return governedInput;
         } catch (RuntimeException ex) {
-            auditFailureSafely(registration, safeInput, ex);
+            auditFailureSafely(registration, governedInput, ex);
             throw ex;
         }
     }

@@ -181,6 +181,10 @@ class GeneratedProjectSmokeFixturesIntegrationTest {
                 "Fixture '" + fixtureName + "' did not generate ToolGovernanceException class.");
         assertTrue(Files.exists(javaFile(output, basePackage, "governance/AuditMasking.java")),
                 "Fixture '" + fixtureName + "' did not generate AuditMasking helper.");
+        assertTrue(Files.exists(javaFile(output, basePackage, "governance/ToolAuthorizationRequest.java")),
+                "Fixture '" + fixtureName + "' did not generate ToolAuthorizationRequest model.");
+        assertTrue(Files.exists(javaFile(output, basePackage, "governance/SpringSecurityAuthenticationResolver.java")),
+                "Fixture '" + fixtureName + "' did not generate Spring Security authentication resolver.");
         assertTrue(Files.exists(javaFile(output, basePackage, "governance/ToolAuditEvent.java")),
                 "Fixture '" + fixtureName + "' did not generate ToolAuditEvent model.");
         assertTrue(Files.exists(javaFile(output, basePackage, "governance/ToolAuditSink.java")),
