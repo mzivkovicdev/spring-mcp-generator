@@ -93,6 +93,20 @@ class SpringControllerScannerTest {
     }
 
     @Test
+    void supportsOverloadedMappedMethodsWithDeterministicOperationIds() {
+        SpringControllerScanner scanner = new SpringControllerScanner();
+
+        List<ToolDefinition> tools = scanner.scanControllerClasses(List.of(OverloadedOrdersController.class));
+        assertEquals(2, tools.size());
+        assertTrue(tools.stream().anyMatch(tool ->
+                "OverloadedOrdersController.find__java_lang_string".equals(tool.operationId())
+                        && "overloaded_orders_controller_find_java_lang_string".equals(tool.toolName())));
+        assertTrue(tools.stream().anyMatch(tool ->
+                "OverloadedOrdersController.find__long".equals(tool.operationId())
+                        && "overloaded_orders_controller_find_long".equals(tool.toolName())));
+    }
+
+    @Test
     void failsClearlyForUnsupportedMultipartPatterns() {
         SpringControllerScanner scanner = new SpringControllerScanner();
 
@@ -324,6 +338,21 @@ class SpringControllerScannerTest {
         @GetMapping("/orders/{id}")
         public String second(@PathVariable("id") String id) {
             return id;
+        }
+    }
+
+    @RestController
+    @RequestMapping("/overloaded-orders")
+    static class OverloadedOrdersController {
+
+        @GetMapping("/{id}")
+        public String find(@PathVariable("id") String id) {
+            return id;
+        }
+
+        @GetMapping("/numeric/{id}")
+        public String find(@PathVariable("id") long id) {
+            return String.valueOf(id);
         }
     }
 

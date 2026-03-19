@@ -209,6 +209,7 @@ Validation fails clearly for cases such as:
 - non-positive rate limits
 - invalid audit settings (including unknown `maskFields` for selected/enabled tools)
 - duplicate operation identities or duplicate resulting tool names
+  (overloaded controller/service methods are disambiguated with deterministic parameter-type suffixes)
 - ambiguous module selection in multi-module scan execution
 
 OpenAPI composition notes (current slice):

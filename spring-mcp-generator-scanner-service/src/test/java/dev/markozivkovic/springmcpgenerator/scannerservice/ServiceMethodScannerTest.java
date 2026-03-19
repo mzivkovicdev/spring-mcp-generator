@@ -68,14 +68,17 @@ class ServiceMethodScannerTest {
     }
 
     @Test
-    void detectsOverloadedMethodsAsAmbiguousToolIdentities() {
+    void supportsOverloadedMethodsWithDeterministicOperationIds() {
         ServiceMethodScanner scanner = new ServiceMethodScanner();
 
-        GeneratorValidationException ex = assertThrows(GeneratorValidationException.class,
-                () -> scanner.scanServiceClasses(List.of(OverloadedService.class)));
-
-        assertTrue(ex.getMessage().contains("Duplicate operation identity"));
-        assertTrue(ex.getMessage().contains("OverloadedService.find"));
+        List<ToolDefinition> tools = scanner.scanServiceClasses(List.of(OverloadedService.class));
+        assertEquals(2, tools.size());
+        assertTrue(tools.stream().anyMatch(tool ->
+                "OverloadedService.find__java_lang_string".equals(tool.operationId())
+                        && "overloaded_service_find_java_lang_string".equals(tool.toolName())));
+        assertTrue(tools.stream().anyMatch(tool ->
+                "OverloadedService.find__long".equals(tool.operationId())
+                        && "overloaded_service_find_long".equals(tool.toolName())));
     }
 
     @Test

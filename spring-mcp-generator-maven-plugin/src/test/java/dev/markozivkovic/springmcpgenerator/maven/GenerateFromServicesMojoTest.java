@@ -91,6 +91,50 @@ class GenerateFromServicesMojoTest {
     }
 
     @Test
+    void generatesProjectForOverloadedServiceMethodsUsingDeterministicOperationIds() throws Exception {
+        Path sourceRoot = tempDir.resolve("src-overloaded");
+        Path packageDir = sourceRoot.resolve("demo");
+        Files.createDirectories(packageDir);
+
+        Files.writeString(packageDir.resolve("OverloadedService.java"), """
+                package demo;
+
+                import org.springframework.stereotype.Service;
+                import dev.markozivkovic.springmcpgenerator.scannerservice.annotation.McpTool;
+
+                @Service
+                public class OverloadedService {
+
+                    @McpTool
+                    public String find(String id) {
+                        return id;
+                    }
+
+                    @McpTool
+                    public String find(long id) {
+                        return String.valueOf(id);
+                    }
+                }
+                """);
+
+        Path output = tempDir.resolve("generated-overloaded");
+        CapturingLog log = new CapturingLog();
+        GenerateFromServicesMojo mojo = configuredMojo(sourceRoot, output, null, true, log);
+        mojo.execute();
+
+        assertTrue(Files.exists(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/tools/OverloadedServiceFindJavaLangStringToolHandler.java")));
+        assertTrue(Files.exists(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/tools/OverloadedServiceFindLongToolHandler.java")));
+        assertTrue(log.infoLines.stream().anyMatch(line ->
+                line.contains("[GENERATED] POST /services/overloaded_service_find_java_lang_string")
+                        && line.contains("OverloadedService.find__java_lang_string")));
+        assertTrue(log.infoLines.stream().anyMatch(line ->
+                line.contains("[GENERATED] POST /services/overloaded_service_find_long")
+                        && line.contains("OverloadedService.find__long")));
+    }
+
+    @Test
     void failsWhenUnsupportedServicesFoundAndFailOnUnsupportedEnabled() throws Exception {
         Path sourceRoot = tempDir.resolve("src");
         Path packageDir = sourceRoot.resolve("demo");

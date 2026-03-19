@@ -55,6 +55,10 @@ controller scan path (`.java` / `.class`) -> `SpringControllerScanner` -> `Sprin
 
 service scan path (`.java` / `.class`) -> `ServiceMethodScanner` -> `SpringServiceCanonicalModelReader` -> canonical `GeneratorSpec` -> generator
 
+For overloaded controller/service methods, scanners keep deterministic operation identity by suffixing overloaded method names with
+parameter-type signatures (for example `OrdersService.find__java_lang_string`), while non-overloaded methods keep the existing
+`ClassName.methodName` identity.
+
 All three generation flows use the same override/governance application pipeline from core config components.
 
 ## Override and governance flow

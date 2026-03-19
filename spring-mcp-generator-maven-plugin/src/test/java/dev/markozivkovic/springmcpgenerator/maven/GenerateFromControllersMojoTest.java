@@ -154,6 +154,53 @@ class GenerateFromControllersMojoTest {
     }
 
     @Test
+    void generatesProjectForOverloadedControllerMethodsUsingDeterministicOperationIds() throws Exception {
+        Path sourceRoot = tempDir.resolve("src-overloaded");
+        Path packageDir = sourceRoot.resolve("demo");
+        Files.createDirectories(packageDir);
+
+        Files.writeString(packageDir.resolve("OverloadedOrdersController.java"), """
+                package demo;
+
+                import org.springframework.web.bind.annotation.GetMapping;
+                import org.springframework.web.bind.annotation.PathVariable;
+                import org.springframework.web.bind.annotation.RequestMapping;
+                import org.springframework.web.bind.annotation.RestController;
+
+                @RestController
+                @RequestMapping("/orders")
+                public class OverloadedOrdersController {
+
+                    @GetMapping("/{id}")
+                    public String find(@PathVariable("id") String id) {
+                        return id;
+                    }
+
+                    @GetMapping("/numeric/{id}")
+                    public String find(@PathVariable("id") long id) {
+                        return String.valueOf(id);
+                    }
+                }
+                """);
+
+        Path output = tempDir.resolve("generated-overloaded");
+        CapturingLog log = new CapturingLog();
+        GenerateFromControllersMojo mojo = configuredMojo(sourceRoot, output, true, log);
+        mojo.execute();
+
+        assertTrue(Files.exists(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/tools/OverloadedOrdersControllerFindJavaLangStringToolHandler.java")));
+        assertTrue(Files.exists(output.resolve(
+                "src/main/java/dev/markozivkovic/generated/orders/tools/OverloadedOrdersControllerFindLongToolHandler.java")));
+        assertTrue(log.infoLines.stream().anyMatch(line ->
+                line.contains("[GENERATED] GET /orders/{id} -> overloaded_orders_controller_find_java_lang_string")
+                        && line.contains("OverloadedOrdersController.find__java_lang_string")));
+        assertTrue(log.infoLines.stream().anyMatch(line ->
+                line.contains("[GENERATED] GET /orders/numeric/{id} -> overloaded_orders_controller_find_long")
+                        && line.contains("OverloadedOrdersController.find__long")));
+    }
+
+    @Test
     void failsWhenUnsupportedControllersFoundAndFailOnUnsupportedEnabled() throws Exception {
         Path sourceRoot = tempDir.resolve("src");
         Path packageDir = sourceRoot.resolve("demo");

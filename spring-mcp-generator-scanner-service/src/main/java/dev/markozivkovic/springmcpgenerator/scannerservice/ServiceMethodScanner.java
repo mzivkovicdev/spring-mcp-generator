@@ -136,9 +136,14 @@ public class ServiceMethodScanner {
                             .thenComparingInt(Method::getParameterCount)
                             .thenComparing(Method::toGenericString))
                     .toList();
+            Set<String> overloadedMethodNames = resolveOverloadedMethodNames(publicMethods);
 
             for (Method method : publicMethods) {
-                String operationId = serviceClass.getSimpleName() + "." + method.getName();
+                String operationId = deriveOperationId(
+                        serviceClass,
+                        method,
+                        overloadedMethodNames.contains(method.getName())
+                );
                 String defaultToolName = deriveToolName(operationId);
                 String defaultPath = "/services/" + defaultToolName;
                 McpTool methodAnnotation = method.getAnnotation(McpTool.class);
@@ -1061,6 +1066,61 @@ public class ServiceMethodScanner {
             return "arg" + index;
         }
         return reflectedName.trim();
+    }
+
+    private Set<String> resolveOverloadedMethodNames(List<Method> methods) {
+        Map<String, Integer> nameCounts = new LinkedHashMap<>();
+        for (Method method : methods) {
+            nameCounts.merge(method.getName(), 1, Integer::sum);
+        }
+
+        Set<String> overloadedNames = new LinkedHashSet<>();
+        for (Map.Entry<String, Integer> entry : nameCounts.entrySet()) {
+            if (entry.getValue() > 1) {
+                overloadedNames.add(entry.getKey());
+            }
+        }
+        return overloadedNames;
+    }
+
+    private String deriveOperationId(Class<?> serviceClass, Method method, boolean includeSignatureSuffix) {
+        String base = serviceClass.getSimpleName() + "." + method.getName();
+        if (!includeSignatureSuffix) {
+            return base;
+        }
+        return base + "__" + deriveMethodSignatureSuffix(method);
+    }
+
+    private String deriveMethodSignatureSuffix(Method method) {
+        Class<?>[] parameterTypes = method.getParameterTypes();
+        if (parameterTypes.length == 0) {
+            return "no_args";
+        }
+        StringBuilder suffix = new StringBuilder();
+        for (int index = 0; index < parameterTypes.length; index++) {
+            if (index > 0) {
+                suffix.append("_");
+            }
+            suffix.append(normalizeTypeSignatureToken(parameterTypes[index]));
+        }
+        return suffix.toString();
+    }
+
+    private String normalizeTypeSignatureToken(Class<?> parameterType) {
+        if (parameterType.isArray()) {
+            return normalizeTypeSignatureToken(parameterType.getComponentType()) + "_array";
+        }
+
+        String normalized = parameterType.getName()
+                .replaceAll("([a-z0-9])([A-Z])", "$1_$2")
+                .replaceAll("[^A-Za-z0-9]+", "_")
+                .replaceAll("_+", "_")
+                .replaceAll("^_+|_+$", "")
+                .toLowerCase(Locale.ROOT);
+        if (normalized.isBlank()) {
+            return "param";
+        }
+        return normalized;
     }
 
     private String deriveToolName(String operationId) {

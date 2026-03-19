@@ -148,6 +148,7 @@ public class SpringControllerScanner {
                             .thenComparingInt(Method::getParameterCount)
                             .thenComparing(Method::toGenericString))
                     .toList();
+            Set<String> overloadedMappedMethodNames = resolveOverloadedMappedMethodNames(mappedMethods);
 
             String classPathPrefix;
             try {
@@ -177,7 +178,11 @@ public class SpringControllerScanner {
                 try {
                     String fullPath = normalizePath(combinePaths(classPathPrefix, mapping.path()));
                     String routeKey = mapping.httpMethod() + " " + fullPath;
-                    String operationId = controllerClass.getSimpleName() + "." + method.getName();
+                    String operationId = deriveOperationId(
+                            controllerClass,
+                            method,
+                            overloadedMappedMethodNames.contains(method.getName())
+                    );
                     String toolName = deriveToolName(operationId);
                     List<SchemaField> inputFields = mapInputSchema(method, mapping, controllerClass);
                     OutputSchema outputSchema = mapOutputSchema(method, controllerClass);
@@ -1371,6 +1376,64 @@ public class SpringControllerScanner {
                     + "' cannot be mapped to canonical input field name.");
         }
         return "header." + normalized;
+    }
+
+    private Set<String> resolveOverloadedMappedMethodNames(List<Method> mappedMethods) {
+        Map<String, Integer> nameCounts = new LinkedHashMap<>();
+        for (Method method : mappedMethods) {
+            if (!hasMappingAnnotation(method)) {
+                continue;
+            }
+            nameCounts.merge(method.getName(), 1, Integer::sum);
+        }
+
+        Set<String> overloadedNames = new LinkedHashSet<>();
+        for (Map.Entry<String, Integer> entry : nameCounts.entrySet()) {
+            if (entry.getValue() > 1) {
+                overloadedNames.add(entry.getKey());
+            }
+        }
+        return overloadedNames;
+    }
+
+    private String deriveOperationId(Class<?> controllerClass, Method method, boolean includeSignatureSuffix) {
+        String base = controllerClass.getSimpleName() + "." + method.getName();
+        if (!includeSignatureSuffix) {
+            return base;
+        }
+        return base + "__" + deriveMethodSignatureSuffix(method);
+    }
+
+    private String deriveMethodSignatureSuffix(Method method) {
+        Class<?>[] parameterTypes = method.getParameterTypes();
+        if (parameterTypes.length == 0) {
+            return "no_args";
+        }
+        StringBuilder suffix = new StringBuilder();
+        for (int index = 0; index < parameterTypes.length; index++) {
+            if (index > 0) {
+                suffix.append("_");
+            }
+            suffix.append(normalizeTypeSignatureToken(parameterTypes[index]));
+        }
+        return suffix.toString();
+    }
+
+    private String normalizeTypeSignatureToken(Class<?> parameterType) {
+        if (parameterType.isArray()) {
+            return normalizeTypeSignatureToken(parameterType.getComponentType()) + "_array";
+        }
+
+        String normalized = parameterType.getName()
+                .replaceAll("([a-z0-9])([A-Z])", "$1_$2")
+                .replaceAll("[^A-Za-z0-9]+", "_")
+                .replaceAll("_+", "_")
+                .replaceAll("^_+|_+$", "")
+                .toLowerCase(Locale.ROOT);
+        if (normalized.isBlank()) {
+            return "param";
+        }
+        return normalized;
     }
 
     private String deriveToolName(String operationId) {
