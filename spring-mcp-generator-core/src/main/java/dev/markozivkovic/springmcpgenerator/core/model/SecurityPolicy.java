@@ -14,6 +14,9 @@ public record SecurityPolicy(boolean authRequired) {
         return authRequired;
     }
 
+    /**
+     * Default security policy: authentication is not required.
+     */
     public static SecurityPolicy defaultPolicy() {
         return new SecurityPolicy(false);
     }

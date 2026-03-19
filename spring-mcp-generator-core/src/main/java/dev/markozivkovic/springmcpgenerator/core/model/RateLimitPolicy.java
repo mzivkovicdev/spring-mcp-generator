@@ -11,6 +11,9 @@ public record RateLimitPolicy(Integer requestsPerMinute) {
         }
     }
 
+    /**
+     * Default rate limit policy for all tools (no rate limiting).
+     */
     public static RateLimitPolicy defaultPolicy() {
         return new RateLimitPolicy(null);
     }

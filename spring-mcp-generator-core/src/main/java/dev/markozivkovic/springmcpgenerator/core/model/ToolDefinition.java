@@ -98,6 +98,15 @@ public record ToolDefinition(
         return governanceMetadata.securityPolicy().authRequired();
     }
 
+    /**
+     * Ensures that the given value is not null or blank by throwing an IllegalArgumentException if either condition is true.
+     * The given field name is used in the exception message.
+     *
+     * @param value the value to be checked
+     * @param field the field name used in the exception message
+     * @return the trimmed value if it is not null or blank
+     * @throws IllegalArgumentException if the value is null or blank
+     */
     private static String requireNonBlank(String value, String field) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(field + " must not be blank");

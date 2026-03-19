@@ -70,6 +70,14 @@ public record SchemaField(
         this(name, type, required, description, source, itemType, schemaRef, wireName, nullable, false);
     }
 
+    /**
+     * Derives a wire name for a header field from the given canonical field name.
+     * The derived wire name is the suffix of the canonical field name, with all underscores replaced with dashes.
+     * If the canonical field name does not start with "header.", or has a length less than or equal to "header.", an empty string is returned.
+     * 
+     * @param canonicalFieldName the canonical field name to derive the wire name from
+     * @return the derived wire name, or an empty string if the canonical field name is invalid
+     */
     private static String deriveHeaderWireName(String canonicalFieldName) {
         if (canonicalFieldName == null) {
             return "";

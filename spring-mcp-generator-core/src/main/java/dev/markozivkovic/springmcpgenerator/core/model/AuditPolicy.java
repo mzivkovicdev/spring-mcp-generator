@@ -14,6 +14,9 @@ public record AuditPolicy(boolean enabled, List<String> maskFields) {
         }
     }
 
+    /**
+     * Default audit policy: disabled with no masking fields.
+     */
     public static AuditPolicy defaultPolicy() {
         return new AuditPolicy(false, List.of());
     }

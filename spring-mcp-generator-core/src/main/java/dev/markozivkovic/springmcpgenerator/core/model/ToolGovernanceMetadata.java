@@ -23,6 +23,12 @@ public record ToolGovernanceMetadata(
         rateLimitPolicy = Objects.requireNonNullElse(rateLimitPolicy, RateLimitPolicy.defaultPolicy());
     }
 
+    /**
+     * Returns the default, fully-enabled governance metadata for a tool.
+     *
+     * This is useful for creating a "no-op" tool definition that
+     * defaults to the most permissive governance policy.
+     */
     public static ToolGovernanceMetadata defaultMetadata() {
         return new ToolGovernanceMetadata(
                 true,

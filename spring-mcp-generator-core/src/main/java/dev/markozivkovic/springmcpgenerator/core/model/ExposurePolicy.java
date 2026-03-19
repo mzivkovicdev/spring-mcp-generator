@@ -9,6 +9,9 @@ public record ExposurePolicy(boolean exposed, String level) {
         level = level == null || level.isBlank() ? "public" : level.trim();
     }
 
+    /**
+     * Default exposure policy: enabled with level "public".
+     */
     public static ExposurePolicy defaultPolicy() {
         return new ExposurePolicy(true, "public");
     }
