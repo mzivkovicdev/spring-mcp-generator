@@ -764,6 +764,266 @@ class OpenApiCanonicalModelReaderTest {
     }
 
     @Test
+    void supportsAllOfObjectFlatteningForRequestAndResponseSchemas() throws Exception {
+        Path openApi = tempDir.resolve("openapi-allof-flattening.yaml");
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: AllOf API
+                  version: 1.0.0
+                paths:
+                  /orders:
+                    post:
+                      operationId: createOrder
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              $ref: '#/components/schemas/CreateOrderRequest'
+                      responses:
+                        '201':
+                          description: Created
+                          content:
+                            application/json:
+                              schema:
+                                $ref: '#/components/schemas/CreateOrderResponse'
+                components:
+                  schemas:
+                    BaseOrderRequest:
+                      type: object
+                      required: [customerId]
+                      properties:
+                        customerId:
+                          type: string
+                        note:
+                          type: string
+                    CreateOrderRequest:
+                      allOf:
+                        - $ref: '#/components/schemas/BaseOrderRequest'
+                        - type: object
+                          required: [metadata]
+                          properties:
+                            metadata:
+                              type: object
+                              required: [channel]
+                              properties:
+                                channel:
+                                  type: string
+                                source:
+                                  type: string
+                            tags:
+                              type: array
+                              items:
+                                type: string
+                    BaseOrderResponse:
+                      type: object
+                      required: [id]
+                      properties:
+                        id:
+                          type: string
+                    CreateOrderResponse:
+                      allOf:
+                        - $ref: '#/components/schemas/BaseOrderResponse'
+                        - type: object
+                          required: [status, details]
+                          properties:
+                            status:
+                              type: string
+                            details:
+                              type: object
+                              required: [code]
+                              properties:
+                                code:
+                                  type: string
+                """);
+
+        GeneratorSpec spec = new OpenApiCanonicalModelReader().read(openApi, null, defaults());
+        ToolDefinition tool = spec.mcpServerSpec().tools().get(0);
+
+        Map<String, SchemaField> inputFields = tool.inputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+        assertEquals("string", inputFields.get("customerId").type());
+        assertTrue(inputFields.get("customerId").required());
+        assertEquals("string", inputFields.get("note").type());
+        assertTrue(!inputFields.get("note").required());
+        assertEquals("string", inputFields.get("metadata.channel").type());
+        assertTrue(inputFields.get("metadata.channel").required());
+        assertEquals("string", inputFields.get("metadata.source").type());
+        assertTrue(!inputFields.get("metadata.source").required());
+        assertEquals("array<string>", inputFields.get("tags").type());
+        assertTrue(!inputFields.get("tags").required());
+
+        Map<String, SchemaField> outputFields = tool.outputSchema().fields().stream()
+                .collect(Collectors.toMap(SchemaField::name, Function.identity()));
+        assertEquals("string", outputFields.get("id").type());
+        assertTrue(outputFields.get("id").required());
+        assertEquals("string", outputFields.get("status").type());
+        assertTrue(outputFields.get("status").required());
+        assertEquals("string", outputFields.get("details.code").type());
+        assertTrue(outputFields.get("details.code").required());
+    }
+
+    @Test
+    void failsOnAllOfWhenAnyBranchIsNotObject() throws Exception {
+        Path openApi = tempDir.resolve("openapi-invalid-allof-branch.yaml");
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: Invalid AllOf API
+                  version: 1.0.0
+                paths:
+                  /orders:
+                    post:
+                      operationId: createOrder
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              type: object
+                              properties:
+                                payload:
+                                  allOf:
+                                    - type: string
+                                    - type: object
+                                      properties:
+                                        id:
+                                          type: string
+                      responses:
+                        '201':
+                          description: Created
+                """);
+
+        GeneratorValidationException ex = assertThrows(
+                GeneratorValidationException.class,
+                () -> new OpenApiCanonicalModelReader().read(openApi, null, defaults())
+        );
+
+        assertTrue(ex.getMessage().contains("allOf"));
+        assertTrue(ex.getMessage().contains("object"));
+    }
+
+    @Test
+    void failsOnAllOfWithDuplicatePropertyNamesAcrossBranches() throws Exception {
+        Path openApi = tempDir.resolve("openapi-invalid-allof-duplicate-properties.yaml");
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: Invalid AllOf Duplicate Properties API
+                  version: 1.0.0
+                paths:
+                  /orders:
+                    post:
+                      operationId: createOrder
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              $ref: '#/components/schemas/CreateOrderRequest'
+                      responses:
+                        '201':
+                          description: Created
+                components:
+                  schemas:
+                    BaseOrder:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                    ConflictingOrder:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                    CreateOrderRequest:
+                      allOf:
+                        - $ref: '#/components/schemas/BaseOrder'
+                        - $ref: '#/components/schemas/ConflictingOrder'
+                """);
+
+        GeneratorValidationException ex = assertThrows(
+                GeneratorValidationException.class,
+                () -> new OpenApiCanonicalModelReader().read(openApi, null, defaults())
+        );
+
+        assertTrue(ex.getMessage().contains("allOf property 'id'"));
+        assertTrue(ex.getMessage().contains("defined multiple times"));
+    }
+
+    @Test
+    void failsOnAnyOfSchemaShape() throws Exception {
+        Path openApi = tempDir.resolve("openapi-anyof.yaml");
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: AnyOf API
+                  version: 1.0.0
+                paths:
+                  /orders:
+                    post:
+                      operationId: createOrder
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              type: object
+                              properties:
+                                payload:
+                                  anyOf:
+                                    - type: string
+                                    - type: number
+                      responses:
+                        '201':
+                          description: Created
+                """);
+
+        GeneratorValidationException ex = assertThrows(
+                GeneratorValidationException.class,
+                () -> new OpenApiCanonicalModelReader().read(openApi, null, defaults())
+        );
+
+        assertTrue(ex.getMessage().contains("anyOf"));
+    }
+
+    @Test
+    void failsOnNotSchemaShape() throws Exception {
+        Path openApi = tempDir.resolve("openapi-not.yaml");
+        Files.writeString(openApi, """
+                openapi: 3.0.3
+                info:
+                  title: Not API
+                  version: 1.0.0
+                paths:
+                  /orders:
+                    post:
+                      operationId: createOrder
+                      requestBody:
+                        required: true
+                        content:
+                          application/json:
+                            schema:
+                              type: object
+                              properties:
+                                payload:
+                                  not:
+                                    type: string
+                      responses:
+                        '201':
+                          description: Created
+                """);
+
+        GeneratorValidationException ex = assertThrows(
+                GeneratorValidationException.class,
+                () -> new OpenApiCanonicalModelReader().read(openApi, null, defaults())
+        );
+
+        assertTrue(ex.getMessage().contains("not schema"));
+    }
+
+    @Test
     void failsOnInvalidExposedNameOverridePattern() throws Exception {
         Path openApi = tempDir.resolve("openapi.yaml");
         Path config = tempDir.resolve("mcp-generator.yaml");

@@ -316,7 +316,7 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
             String schemaRef = resolveSchemaRefName(schema, schemaType);
             boolean required = "path".equals(location) || Boolean.TRUE.equals(parameter.getRequired());
             String wireName = "header".equals(location) ? safe(parameter.getName()) : "";
-            Schema<?> resolvedParameterSchema = resolveSchemaReferenceSchema(
+            Schema<?> resolvedParameterSchema = resolveSchemaForMapping(
                     schema,
                     componentSchemas,
                     "parameter '" + parameter.getName() + "' in operation " + operationRef.operation().getOperationId()
@@ -370,7 +370,7 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
                 "requestBody in operation " + operationRef.operation().getOperationId(), true, true, componentSchemas);
         boolean bodyRequired = Boolean.TRUE.equals(requestBody.getRequired());
         boolean bodyNullable = isNullableSchema(
-                resolveSchemaReferenceSchema(
+                resolveSchemaForMapping(
                         bodySchema,
                         componentSchemas,
                         "requestBody in operation " + operationRef.operation().getOperationId()
@@ -421,14 +421,11 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
         if (schema == null) {
             throw new GeneratorValidationException("Operation " + operationId + " has null object schema at: " + prefix);
         }
-        Schema<?> resolvedSchema = resolveSchemaReferenceSchema(
+        Schema<?> resolvedSchema = resolveSchemaForMapping(
                 schema,
                 componentSchemas,
                 "requestBody field '" + (prefix.isBlank() ? "$" : prefix) + "' in operation " + operationId
         );
-
-        validateUnsupportedSchemaCompositions(resolvedSchema, "requestBody field '" + (prefix.isBlank() ? "$" : prefix)
-                + "' in operation " + operationId);
 
         Map<String, Schema<?>> properties = extractProperties(resolvedSchema);
         if (properties.isEmpty()) {
@@ -441,7 +438,7 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
         for (Map.Entry<String, Schema<?>> entry : properties.entrySet()) {
             String propertyName = entry.getKey();
             Schema<?> propertySchema = entry.getValue();
-            Schema<?> resolvedPropertySchema = resolveSchemaReferenceSchema(
+            Schema<?> resolvedPropertySchema = resolveSchemaForMapping(
                     propertySchema,
                     componentSchemas,
                     "requestBody field '" + fieldName(prefix, propertyName) + "' in operation " + operationId
@@ -600,13 +597,9 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
             return;
         }
 
-        Schema<?> resolvedSchema = resolveSchemaReferenceSchema(
+        Schema<?> resolvedSchema = resolveSchemaForMapping(
                 schema,
                 componentSchemas,
-                "response schema field '" + (prefix.isBlank() ? "$" : prefix) + "' in operation " + operationId
-        );
-        validateUnsupportedSchemaCompositions(
-                resolvedSchema,
                 "response schema field '" + (prefix.isBlank() ? "$" : prefix) + "' in operation " + operationId
         );
 
@@ -623,7 +616,7 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
             String propertyName = entry.getKey();
             Schema<?> propertySchema = entry.getValue();
             String fieldName = prefix.isBlank() ? propertyName : prefix + "." + propertyName;
-            Schema<?> resolvedPropertySchema = resolveSchemaReferenceSchema(
+            Schema<?> resolvedPropertySchema = resolveSchemaForMapping(
                     propertySchema,
                     componentSchemas,
                     "response schema field '" + fieldName + "' in operation " + operationId
@@ -734,8 +727,7 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
             throw new GeneratorValidationException("Schema missing for " + context + ".");
         }
 
-        Schema<?> resolvedSchema = resolveSchemaReferenceSchema(schema, componentSchemas, context);
-        validateUnsupportedSchemaCompositions(resolvedSchema, context);
+        Schema<?> resolvedSchema = resolveSchemaForMapping(schema, componentSchemas, context);
 
         String type = safe(resolvedSchema.getType()).toLowerCase(Locale.ROOT);
         if (type.isBlank()) {
@@ -969,6 +961,146 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
         return current;
     }
 
+    private Schema<?> resolveSchemaForMapping(
+            Schema<?> schema,
+            Map<String, Schema<?>> componentSchemas,
+            String context
+    ) {
+        Schema<?> resolvedSchema = resolveSchemaReferenceSchema(schema, componentSchemas, context);
+        validateUnsupportedSchemaCompositions(resolvedSchema, context);
+        if (resolvedSchema.getAllOf() == null || resolvedSchema.getAllOf().isEmpty()) {
+            return resolvedSchema;
+        }
+        return flattenSupportedAllOfSchema(resolvedSchema, componentSchemas, context);
+    }
+
+    private Schema<?> flattenSupportedAllOfSchema(
+            Schema<?> schema,
+            Map<String, Schema<?>> componentSchemas,
+            String context
+    ) {
+        String parentType = inferSchemaTypeForComposition(schema, context);
+        if (!parentType.isBlank() && !"object".equals(parentType)) {
+            throw new GeneratorValidationException("allOf is supported only for object schemas in this iteration, but "
+                    + context + " resolves to type '" + parentType + "'.");
+        }
+        if (schema.getAdditionalProperties() != null) {
+            throw new GeneratorValidationException("allOf with additionalProperties is unsupported for "
+                    + context + " in this iteration.");
+        }
+
+        Map<String, Schema<?>> mergedProperties = new LinkedHashMap<>();
+        mergeAllOfProperties(
+                mergedProperties,
+                extractProperties(schema),
+                context,
+                "allOf parent"
+        );
+        Set<String> mergedRequired = new LinkedHashSet<>();
+        if (schema.getRequired() != null) {
+            mergedRequired.addAll(schema.getRequired());
+        }
+
+        List<?> allOfEntries = schema.getAllOf();
+        for (int index = 0; index < allOfEntries.size(); index++) {
+            String entryContext = context + " allOf[" + index + "]";
+            Object entryValue = allOfEntries.get(index);
+            if (!(entryValue instanceof Schema<?> allOfEntry)) {
+                throw new GeneratorValidationException("allOf contains null entry for " + context + ".");
+            }
+
+            Schema<?> resolvedEntry = resolveSchemaReferenceSchema(allOfEntry, componentSchemas, entryContext);
+            validateUnsupportedSchemaCompositions(resolvedEntry, entryContext);
+            Schema<?> flattenedEntry = (resolvedEntry.getAllOf() == null || resolvedEntry.getAllOf().isEmpty())
+                    ? resolvedEntry
+                    : flattenSupportedAllOfSchema(resolvedEntry, componentSchemas, entryContext);
+
+            String entryType = inferSchemaTypeForComposition(flattenedEntry, entryContext);
+            if (!"object".equals(entryType)) {
+                String displayType = entryType.isBlank() ? "<unknown>" : entryType;
+                throw new GeneratorValidationException("allOf is supported only when every branch is an object schema. "
+                        + "Unsupported branch type '" + displayType + "' in " + entryContext + ".");
+            }
+            if (flattenedEntry.getAdditionalProperties() != null) {
+                throw new GeneratorValidationException("allOf branch with additionalProperties is unsupported for "
+                        + entryContext + " in this iteration.");
+            }
+
+            mergeAllOfProperties(
+                    mergedProperties,
+                    extractProperties(flattenedEntry),
+                    context,
+                    "allOf[" + index + "]"
+            );
+            if (flattenedEntry.getRequired() != null) {
+                mergedRequired.addAll(flattenedEntry.getRequired());
+            }
+        }
+
+        Schema<Object> merged = new Schema<>();
+        merged.setType("object");
+        if (!mergedProperties.isEmpty()) {
+            merged.setProperties(new LinkedHashMap<>(mergedProperties));
+        }
+        if (!mergedRequired.isEmpty()) {
+            merged.setRequired(new ArrayList<>(mergedRequired));
+        }
+        if (!safe(schema.getDescription()).isBlank()) {
+            merged.setDescription(safe(schema.getDescription()));
+        }
+        if (Boolean.TRUE.equals(schema.getNullable())) {
+            merged.setNullable(true);
+        }
+        return merged;
+    }
+
+    private void mergeAllOfProperties(
+            Map<String, Schema<?>> mergedProperties,
+            Map<String, Schema<?>> propertiesToMerge,
+            String context,
+            String branchLabel
+    ) {
+        for (Map.Entry<String, Schema<?>> entry : propertiesToMerge.entrySet()) {
+            String propertyName = entry.getKey();
+            if (mergedProperties.containsKey(propertyName)) {
+                throw new GeneratorValidationException("allOf property '" + propertyName + "' is defined multiple times for "
+                        + context + " (" + branchLabel + "), which is unsupported in this iteration.");
+            }
+            mergedProperties.put(propertyName, entry.getValue());
+        }
+    }
+
+    private String inferSchemaTypeForComposition(Schema<?> schema, String context) {
+        String type = safe(schema.getType()).toLowerCase(Locale.ROOT);
+        if (!type.isBlank()) {
+            return type;
+        }
+
+        if (schema.getTypes() != null && !schema.getTypes().isEmpty()) {
+            Set<String> resolvedTypes = schema.getTypes().stream()
+                    .filter(Objects::nonNull)
+                    .map(value -> value.trim().toLowerCase(Locale.ROOT))
+                    .filter(value -> !value.isBlank())
+                    .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+            resolvedTypes.remove("null");
+            if (resolvedTypes.size() > 1) {
+                throw new GeneratorValidationException("Unsupported union schema types " + resolvedTypes
+                        + " for " + context + " in allOf branch. Use a single object type.");
+            }
+            if (resolvedTypes.size() == 1) {
+                return resolvedTypes.iterator().next();
+            }
+        }
+
+        if (schema.getProperties() != null && !schema.getProperties().isEmpty()) {
+            return "object";
+        }
+        if (schema.getAdditionalProperties() != null) {
+            return "object";
+        }
+        return "";
+    }
+
     private String extractSchemaKeyFromRef(String reference) {
         String normalized = safe(reference);
         if (normalized.isBlank()) {
@@ -984,9 +1116,6 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
         }
         if (schema.getAnyOf() != null && !schema.getAnyOf().isEmpty()) {
             throw new GeneratorValidationException("anyOf is unsupported for " + context + " in v1.");
-        }
-        if (schema.getAllOf() != null && !schema.getAllOf().isEmpty()) {
-            throw new GeneratorValidationException("allOf is unsupported for " + context + " in v1.");
         }
         if (schema.getNot() != null) {
             throw new GeneratorValidationException("not schema is unsupported for " + context + " in v1.");

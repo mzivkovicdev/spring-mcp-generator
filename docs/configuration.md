@@ -200,7 +200,7 @@ When multiple auth aliases are present (`authRequired`, `security.authRequired`,
 
 Validation fails clearly for cases such as:
 - missing/invalid OpenAPI input
-- unsupported schema shapes (`oneOf`, `anyOf`, `allOf`, `not`, etc.)
+- unsupported schema shapes (`oneOf`, `anyOf`, `not`, and unsupported `allOf` variants)
 - unsupported parameter locations
 - unknown selectors in overrides/selection
 - unsupported keys in strict sections (`mcp`, `toolDefaults`, `toolOverrides`, `selection`, nested policy blocks)
@@ -210,6 +210,14 @@ Validation fails clearly for cases such as:
 - invalid audit settings (including unknown `maskFields` for selected/enabled tools)
 - duplicate operation identities or duplicate resulting tool names
 - ambiguous module selection in multi-module scan execution
+
+OpenAPI composition notes (current slice):
+- supported: deterministic `allOf` flattening when every branch is an object schema with non-conflicting properties
+- unsupported: `oneOf`, `anyOf`, `not`
+- unsupported `allOf` variants include:
+  - non-object branches
+  - duplicate property names across branches
+  - branches using `additionalProperties`
 
 ## Analysis outputs
 
