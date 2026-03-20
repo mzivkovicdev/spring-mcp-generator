@@ -4,7 +4,7 @@ Spring MCP Generator is a Java/Maven tool that turns existing API definitions or
 
 It supports three input flows: OpenAPI 3.x, Spring MVC `@RestController` scanning, and Spring `@Service` scanning. All flows map into one canonical model, then generate deterministic and readable code you can inspect and customize.
 
-Status: experimental (`0.1.0-SNAPSHOT`). OpenAPI is the most mature generation path.
+Status: release-candidate baseline (`1.0.0`). OpenAPI remains the most mature generation path.
 
 ## Why this project exists
 
@@ -42,7 +42,7 @@ mvn clean test
 
 ```bash
 mvn -pl spring-mcp-generator-maven-plugin -am \
-  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:generate \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:1.0.0:generate \
   -DspringMcp.inputSpec="$(pwd)/examples/minimal-order-api/openapi.yaml" \
   -DspringMcp.generatorConfig="$(pwd)/examples/minimal-order-api/mcp-generator.yaml" \
   -DspringMcp.outputDirectory="$(pwd)/target/generated-mcp-server"

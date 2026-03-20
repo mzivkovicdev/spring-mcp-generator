@@ -34,7 +34,7 @@ class GeneratorConfigParserTest {
                 mcp:
                   server:
                     name: order-mcp-server
-                    version: 0.1.0
+                    version: 1.0.0
                   tools:
                     - operationId: createOrder
                       enabled: true

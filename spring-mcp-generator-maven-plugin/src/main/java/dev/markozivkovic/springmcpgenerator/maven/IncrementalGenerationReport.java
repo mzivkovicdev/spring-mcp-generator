@@ -5,6 +5,8 @@ import java.util.Objects;
 
 /**
  * Deterministic file-level regeneration summary.
+ *
+ * @param files per-file change entries in deterministic order
  */
 public record IncrementalGenerationReport(List<GenerationFileChange> files) {
 
@@ -12,6 +14,9 @@ public record IncrementalGenerationReport(List<GenerationFileChange> files) {
         files = List.copyOf(Objects.requireNonNull(files, "files must not be null"));
     }
 
+    /**
+     * Counts files with the given change status.
+     */
     public long count(GenerationFileChangeStatus status) {
         return files.stream().filter(file -> file.status() == status).count();
     }
@@ -36,6 +41,9 @@ public record IncrementalGenerationReport(List<GenerationFileChange> files) {
         return count(GenerationFileChangeStatus.CONFLICT);
     }
 
+    /**
+     * Counts files by ownership classification.
+     */
     public long countOwnership(GenerationFileOwnership ownership) {
         return files.stream().filter(file -> file.ownership() == ownership).count();
     }
@@ -48,6 +56,9 @@ public record IncrementalGenerationReport(List<GenerationFileChange> files) {
         return countOwnership(GenerationFileOwnership.PROTECTED);
     }
 
+    /**
+     * Returns only files with the given status.
+     */
     public List<GenerationFileChange> filesWithStatus(GenerationFileChangeStatus status) {
         return files.stream().filter(file -> file.status() == status).toList();
     }

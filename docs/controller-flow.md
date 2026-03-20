@@ -36,7 +36,7 @@ Analyze first:
 
 ```bash
 mvn -pl spring-mcp-generator-maven-plugin -am \
-  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:analyze-controllers \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:1.0.0:analyze-controllers \
   -DspringMcp.controllerScanMode=auto \
   -DspringMcp.failOnUnsupported=false
 ```
@@ -45,7 +45,7 @@ Generate:
 
 ```bash
 mvn -pl spring-mcp-generator-maven-plugin -am \
-  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:generate-from-controllers \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:1.0.0:generate-from-controllers \
   -DspringMcp.controllerScanMode=auto \
   -DspringMcp.failOnUnsupported=true \
   -DspringMcp.outputDirectory="$(pwd)/target/generated-from-controllers"

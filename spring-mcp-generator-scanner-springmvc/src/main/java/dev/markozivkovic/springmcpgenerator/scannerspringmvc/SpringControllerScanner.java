@@ -72,11 +72,25 @@ public class SpringControllerScanner {
     private static final Pattern TOOL_NAME_PATTERN = Pattern.compile("^[a-z][a-z0-9_]*$");
     private static final Set<String> SUPPORTED_HTTP_METHODS = Set.of("GET", "POST", "PUT", "PATCH", "DELETE");
 
+    /**
+     * Scans Java source input and returns only supported controller tools.
+     *
+     * <p>Fails fast when unsupported patterns are discovered.</p>
+     *
+     * @param sourceDirectory root source directory to scan
+     * @return deterministic list of supported canonical tools
+     */
     public List<ToolDefinition> scanSourceDirectory(Path sourceDirectory) {
         ControllerScanReport report = analyzeSourceDirectory(sourceDirectory);
         return failIfUnsupportedOrEmpty(report);
     }
 
+    /**
+     * Analyzes Java source input and returns both supported and unsupported operations.
+     *
+     * @param sourceDirectory root source directory to scan
+     * @return full analysis report used by plugin analysis goals
+     */
     public ControllerScanReport analyzeSourceDirectory(Path sourceDirectory) {
         validateDirectory(sourceDirectory, "Spring source directory");
 
@@ -100,11 +114,25 @@ public class SpringControllerScanner {
         }
     }
 
+    /**
+     * Scans compiled class input and returns only supported controller tools.
+     *
+     * <p>Fails fast when unsupported patterns are discovered.</p>
+     *
+     * @param classesDirectory compiled classes root directory
+     * @return deterministic list of supported canonical tools
+     */
     public List<ToolDefinition> scanCompiledClasses(Path classesDirectory) {
         ControllerScanReport report = analyzeCompiledClasses(classesDirectory);
         return failIfUnsupportedOrEmpty(report);
     }
 
+    /**
+     * Analyzes compiled class input and returns both supported and unsupported operations.
+     *
+     * @param classesDirectory compiled classes root directory
+     * @return full analysis report used by plugin analysis goals
+     */
     public ControllerScanReport analyzeCompiledClasses(Path classesDirectory) {
         validateDirectory(classesDirectory, "Spring compiled classes directory");
 
@@ -120,11 +148,23 @@ public class SpringControllerScanner {
         return analyzeControllerClasses(classes);
     }
 
+    /**
+     * Scans in-memory candidate classes and returns only supported controller tools.
+     *
+     * @param candidateClasses candidate classes that may contain {@code @RestController} endpoints
+     * @return deterministic list of supported canonical tools
+     */
     public List<ToolDefinition> scanControllerClasses(List<Class<?>> candidateClasses) {
         ControllerScanReport report = analyzeControllerClasses(candidateClasses);
         return failIfUnsupportedOrEmpty(report);
     }
 
+    /**
+     * Analyzes in-memory candidate classes and returns per-method support diagnostics.
+     *
+     * @param candidateClasses candidate classes that may contain {@code @RestController} endpoints
+     * @return analysis report containing supported tools and unsupported reasons
+     */
     public ControllerScanReport analyzeControllerClasses(List<Class<?>> candidateClasses) {
         Objects.requireNonNull(candidateClasses, "candidateClasses must not be null");
 
@@ -1648,6 +1688,12 @@ public class SpringControllerScanner {
         }
     }
 
+    /**
+     * One analyzed controller method, including support status and diagnostics.
+     *
+     * <p>This structure is used by analysis goals and by canonical readers that choose
+     * to fail or continue on unsupported patterns.</p>
+     */
     public record ControllerMethodAnalysis(
             String controllerClass,
             String methodSignature,
@@ -1662,6 +1708,9 @@ public class SpringControllerScanner {
     ) {
     }
 
+    /**
+     * Deterministic controller scan result containing diagnostics and supported tools.
+     */
     public record ControllerScanReport(
             List<ControllerMethodAnalysis> operations,
             List<ToolDefinition> supportedTools

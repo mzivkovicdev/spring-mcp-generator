@@ -4,7 +4,12 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Governance and security metadata attached to a single canonical tool.
+ * Effective governance/security metadata attached to a canonical tool.
+ *
+ * <p>This structure is the single source for enablement, exposure, auth, audit, and
+ * rate-limit metadata after config defaults and overrides are applied.</p>
+ *
+ * <p>Stable canonical model API.</p>
  */
 public record ToolGovernanceMetadata(
         boolean enabled,
@@ -24,10 +29,7 @@ public record ToolGovernanceMetadata(
     }
 
     /**
-     * Returns the default, fully-enabled governance metadata for a tool.
-     *
-     * This is useful for creating a "no-op" tool definition that
-     * defaults to the most permissive governance policy.
+     * Returns default governance metadata used when no explicit metadata is provided.
      */
     public static ToolGovernanceMetadata defaultMetadata() {
         return new ToolGovernanceMetadata(

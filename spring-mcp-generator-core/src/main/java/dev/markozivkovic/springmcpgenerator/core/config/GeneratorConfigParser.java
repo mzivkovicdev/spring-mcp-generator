@@ -21,7 +21,12 @@ import dev.markozivkovic.springmcpgenerator.core.model.SecurityPolicy;
 import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
 
 /**
- * Parses optional mcp-generator.yaml overrides.
+ * Parses {@code mcp-generator.yaml} into typed override structures.
+ *
+ * <p>The parser applies strict shape validation and fails fast on unknown keys,
+ * invalid selector forms, and invalid governance metadata combinations.</p>
+ *
+ * <p>Public API used by all canonical readers.</p>
  */
 public class GeneratorConfigParser {
 
@@ -76,11 +81,12 @@ public class GeneratorConfigParser {
     private static final Set<String> RATE_LIMIT_KEYS = Set.of("requestsPerMinute");
 
     /**
-     * Parses optional mcp-generator.yaml overrides.
+     * Parses one optional config file.
      *
-     * @param configPath optional generator config file
-     * @return empty overrides if the file does not exist or is blank
-     * @throws GeneratorValidationException if the file does not exist, is invalid or cannot be read
+     * @param configPath path to {@code mcp-generator.yaml}; may be {@code null}
+     * @return immutable overrides; {@link GeneratorOverrides#empty()} when no config is provided
+     * @throws GeneratorValidationException when the file path is invalid, content is malformed,
+     *         or unsupported config keys/values are present
      */
     public GeneratorOverrides parse(final Path configPath) {
         if (configPath == null) {
@@ -111,13 +117,6 @@ public class GeneratorConfigParser {
         }
     }
 
-    /**
-     * Parses generator overrides from the root map.
-     *
-     * @param root root map containing generator overrides
-     * @return empty overrides if the generator map is empty, otherwise a
-     *         parsed {@link GeneratorOverrides.GeneratorProjectOverrides}
-     */
     private GeneratorOverrides.GeneratorProjectOverrides parseGeneratorOverrides(final Map<String, Object> root) {
         
         final Map<String, Object> generator = childMap(root, "generator");

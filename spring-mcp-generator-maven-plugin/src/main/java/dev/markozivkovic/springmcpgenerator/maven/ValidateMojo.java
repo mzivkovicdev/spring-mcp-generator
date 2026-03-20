@@ -13,6 +13,9 @@ import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationE
 @Mojo(name = "validate")
 public class ValidateMojo extends AbstractGeneratorMojo {
 
+    /**
+     * Validates input/config into canonical state without generating files.
+     */
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         try {

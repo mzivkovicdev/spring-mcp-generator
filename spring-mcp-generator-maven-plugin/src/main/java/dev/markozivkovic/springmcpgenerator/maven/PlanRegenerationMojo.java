@@ -13,6 +13,9 @@ import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationE
 @Mojo(name = "plan-regeneration")
 public class PlanRegenerationMojo extends AbstractGeneratorMojo {
 
+    /**
+     * Produces incremental regeneration plan output without writing files.
+     */
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         try {
@@ -43,4 +46,3 @@ public class PlanRegenerationMojo extends AbstractGeneratorMojo {
         }
     }
 }
-

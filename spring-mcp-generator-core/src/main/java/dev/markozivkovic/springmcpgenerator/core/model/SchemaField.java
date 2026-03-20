@@ -1,7 +1,12 @@
 package dev.markozivkovic.springmcpgenerator.core.model;
 
 /**
- * Simplified schema field representation for tool input mapping.
+ * Canonical representation of one input/output field.
+ *
+ * <p>Fields preserve normalized source metadata (path/query/header/requestBody/argument)
+ * so generated runtime code can build deterministic request mapping logic.</p>
+ *
+ * <p>Stable canonical model API.</p>
  */
 public record SchemaField(
         String name,
@@ -70,14 +75,6 @@ public record SchemaField(
         this(name, type, required, description, source, itemType, schemaRef, wireName, nullable, false);
     }
 
-    /**
-     * Derives a wire name for a header field from the given canonical field name.
-     * The derived wire name is the suffix of the canonical field name, with all underscores replaced with dashes.
-     * If the canonical field name does not start with "header.", or has a length less than or equal to "header.", an empty string is returned.
-     * 
-     * @param canonicalFieldName the canonical field name to derive the wire name from
-     * @return the derived wire name, or an empty string if the canonical field name is invalid
-     */
     private static String deriveHeaderWireName(String canonicalFieldName) {
         if (canonicalFieldName == null) {
             return "";

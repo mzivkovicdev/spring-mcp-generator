@@ -206,7 +206,7 @@ class IncrementalRegenerationIntegrationTest {
         return new GeneratorProjectSpec(
                 "dev.markozivkovic",
                 artifactId,
-                "0.1.0-SNAPSHOT",
+                "1.0.0",
                 basePackage,
                 "Incremental test project",
                 "Generated for incremental integration tests"

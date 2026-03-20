@@ -1292,7 +1292,7 @@ class OpenApiCanonicalModelReaderTest {
         return new GeneratorProjectSpec(
                 "dev.markozivkovic",
                 "generated-mcp-server",
-                "0.1.0-SNAPSHOT",
+                "1.0.0",
                 "dev.markozivkovic.generated",
                 "Generated MCP Server",
                 "Generated project"

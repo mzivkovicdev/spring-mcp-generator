@@ -4,7 +4,11 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Canonical input schema consumed by generated tool handlers.
+ * Canonical input contract for one tool.
+ *
+ * <p>Field ordering is preserved to keep deterministic generation and stable exports.</p>
+ *
+ * <p>Stable canonical model API.</p>
  */
 public record InputSchema(List<SchemaField> fields) {
 

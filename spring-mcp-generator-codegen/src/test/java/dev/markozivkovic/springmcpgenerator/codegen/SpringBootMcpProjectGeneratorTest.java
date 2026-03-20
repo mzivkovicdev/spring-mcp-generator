@@ -547,12 +547,12 @@ class SpringBootMcpProjectGeneratorTest {
         final GeneratorProjectSpec projectSpec = new GeneratorProjectSpec(
                 "dev.markozivkovic",
                 "order-mcp-server",
-                "0.1.0-SNAPSHOT",
+                "1.0.0",
                 "dev.markozivkovic.generated.orders",
                 "Order MCP Server",
                 "Generated MCP server"
         );
 
-        return new GeneratorSpec(projectSpec, new McpServerSpec("order-mcp-server", "0.1.0", List.of(tools)), "openapi");
+        return new GeneratorSpec(projectSpec, new McpServerSpec("order-mcp-server", "1.0.0", List.of(tools)), "openapi");
     }
 }

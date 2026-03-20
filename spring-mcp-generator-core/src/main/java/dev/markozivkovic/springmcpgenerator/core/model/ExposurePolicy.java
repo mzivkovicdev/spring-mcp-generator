@@ -1,7 +1,12 @@
 package dev.markozivkovic.springmcpgenerator.core.model;
 
 /**
- * Metadata-only exposure policy for generated tools.
+ * Effective exposure metadata for a tool.
+ *
+ * <p>This policy is consumed during generation and exported in governance manifests.
+ * It does not by itself implement runtime access control.</p>
+ *
+ * <p>Stable canonical model API.</p>
  */
 public record ExposurePolicy(boolean exposed, String level) {
 
@@ -10,7 +15,7 @@ public record ExposurePolicy(boolean exposed, String level) {
     }
 
     /**
-     * Default exposure policy: enabled with level "public".
+     * Returns the default exposure policy ({@code exposed=true, level=public}).
      */
     public static ExposurePolicy defaultPolicy() {
         return new ExposurePolicy(true, "public");

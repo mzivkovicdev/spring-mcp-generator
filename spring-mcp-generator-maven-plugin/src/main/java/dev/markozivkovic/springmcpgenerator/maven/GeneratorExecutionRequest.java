@@ -6,7 +6,12 @@ import java.util.Objects;
 import dev.markozivkovic.springmcpgenerator.core.model.GeneratorProjectSpec;
 
 /**
- * Runtime input for one plugin execution.
+ * Immutable input bundle for one plugin execution.
+ *
+ * @param inputSpec primary input path (OpenAPI file or scan root)
+ * @param generatorConfig optional override config path
+ * @param outputDirectory generation target directory
+ * @param defaults project defaults before config overrides
  */
 public record GeneratorExecutionRequest(
         Path inputSpec,

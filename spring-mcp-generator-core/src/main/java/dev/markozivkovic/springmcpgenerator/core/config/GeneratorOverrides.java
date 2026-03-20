@@ -13,7 +13,12 @@ import dev.markozivkovic.springmcpgenerator.core.model.RateLimitPolicy;
 import dev.markozivkovic.springmcpgenerator.core.model.SecurityPolicy;
 
 /**
- * Optional config file model (`mcp-generator.yaml`) used to override defaults.
+ * Immutable representation of parsed generator/config overrides.
+ *
+ * <p>Instances carry both project-level metadata overrides and effective MCP/tool governance
+ * overrides. They are consumed by canonical readers before generation.</p>
+ *
+ * <p>Stable public config API.</p>
  */
 public record GeneratorOverrides(GeneratorProjectOverrides generator, McpOverrides mcp) {
 
@@ -26,10 +31,19 @@ public record GeneratorOverrides(GeneratorProjectOverrides generator, McpOverrid
         return new GeneratorOverrides(GeneratorProjectOverrides.empty(), McpOverrides.empty());
     }
 
+    /**
+     * Returns {@code true} when at least one tool override selector is configured.
+     */
     public boolean hasToolOverrides() {
         return !mcp.tools().isEmpty();
     }
 
+    /**
+     * Indexes tool overrides selected by operationId.
+     *
+     * @return immutable map keyed by operationId
+     * @throws IllegalArgumentException when duplicate operationId selectors are present
+     */
     public Map<String, ToolOverride> toolOverridesByOperationId() {
         Map<String, ToolOverride> overrides = new LinkedHashMap<>();
         for (ToolOverride override : mcp.tools()) {
@@ -44,6 +58,12 @@ public record GeneratorOverrides(GeneratorProjectOverrides generator, McpOverrid
         return Map.copyOf(overrides);
     }
 
+    /**
+     * Indexes tool overrides selected by toolName.
+     *
+     * @return immutable map keyed by toolName
+     * @throws IllegalArgumentException when duplicate toolName selectors are present
+     */
     public Map<String, ToolOverride> toolOverridesByToolName() {
         Map<String, ToolOverride> overrides = new LinkedHashMap<>();
         for (ToolOverride override : mcp.tools()) {
@@ -58,6 +78,12 @@ public record GeneratorOverrides(GeneratorProjectOverrides generator, McpOverrid
         return Map.copyOf(overrides);
     }
 
+    /**
+     * Resolves the first override selected by operationId.
+     *
+     * @param operationId canonical operation identifier
+     * @return matching override when present
+     */
     public Optional<ToolOverride> findToolOverride(String operationId) {
         return mcp.tools().stream()
                 .filter(t -> t.operationId() != null)
@@ -65,6 +91,9 @@ public record GeneratorOverrides(GeneratorProjectOverrides generator, McpOverrid
                 .findFirst();
     }
 
+    /**
+     * Overrides for generated project coordinates and descriptive metadata.
+     */
     public record GeneratorProjectOverrides(
             String groupId,
             String artifactId,
@@ -78,6 +107,9 @@ public record GeneratorOverrides(GeneratorProjectOverrides generator, McpOverrid
         }
     }
 
+    /**
+     * Top-level MCP overrides: server metadata, tool defaults/selection, and per-tool overrides.
+     */
     public record McpOverrides(
             McpServerOverrides server,
             ToolDefaults toolDefaults,
@@ -101,12 +133,18 @@ public record GeneratorOverrides(GeneratorProjectOverrides generator, McpOverrid
         }
     }
 
+    /**
+     * Server-level MCP metadata overrides.
+     */
     public record McpServerOverrides(String name, String version) {
         public static McpServerOverrides empty() {
             return new McpServerOverrides(null, null);
         }
     }
 
+    /**
+     * Default governance policy values applied before per-tool selectors.
+     */
     public record ToolDefaults(
             Boolean enabled,
             List<String> tags,
@@ -124,6 +162,9 @@ public record GeneratorOverrides(GeneratorProjectOverrides generator, McpOverrid
         }
     }
 
+    /**
+     * Include/exclude selectors controlling which discovered tools remain eligible.
+     */
     public record ToolSelection(
             List<String> includeOperationIds,
             List<String> includeToolNames,
@@ -156,6 +197,9 @@ public record GeneratorOverrides(GeneratorProjectOverrides generator, McpOverrid
         }
     }
 
+    /**
+     * Per-tool override selected by operationId and/or toolName.
+     */
     public record ToolOverride(
             String operationId,
             String toolName,
@@ -202,6 +246,9 @@ public record GeneratorOverrides(GeneratorProjectOverrides generator, McpOverrid
             );
         }
 
+        /**
+         * Returns a user-facing representation of the configured selector.
+         */
         public String selectorDescription() {
             if (operationId != null && toolName != null) {
                 return "operationId=" + operationId + ", toolName=" + toolName;

@@ -10,65 +10,127 @@ import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
 /**
- * Shared plugin parameters and wiring.
+ * Shared Maven plugin parameter surface and execution-path resolution logic.
+ *
+ * <p>All concrete Mojos inherit these options to keep OpenAPI/controller/service goals
+ * behaviorally consistent.</p>
+ *
+ * <p>Plugin-internal base type.</p>
  */
 public abstract class AbstractGeneratorMojo extends AbstractMojo {
 
+    /**
+     * Optional reactor module containing primary input (OpenAPI or scan input).
+     */
     @Parameter(property = "springMcp.inputModule")
     protected String inputModule;
 
+    /**
+     * Optional reactor module that should receive generated output.
+     */
     @Parameter(property = "springMcp.outputModule")
     protected String outputModule;
 
+    /**
+     * Primary OpenAPI input file for OpenAPI goals.
+     */
     @Parameter(property = "springMcp.inputSpec")
     protected File inputSpec;
 
+    /**
+     * Optional override configuration file ({@code mcp-generator.yaml}).
+     */
     @Parameter(property = "springMcp.generatorConfig")
     protected File generatorConfig;
 
+    /**
+     * Optional explicit generation output directory.
+     */
     @Parameter(property = "springMcp.outputDirectory")
     protected File outputDirectory;
 
+    /**
+     * Reactor execution root directory resolved by Maven session.
+     */
     @Parameter(defaultValue = "${session.executionRootDirectory}", readonly = true)
     protected File executionRootDirectory;
 
+    /**
+     * Current Maven module base directory.
+     */
     @Parameter(defaultValue = "${project.basedir}", readonly = true)
     protected File projectBaseDirectory;
 
+    /**
+     * Current Maven module build directory.
+     */
     @Parameter(defaultValue = "${project.build.directory}", readonly = true)
     protected File projectBuildDirectory;
 
+    /**
+     * Generated project groupId default.
+     */
     @Parameter(property = "springMcp.groupId", defaultValue = "dev.markozivkovic")
     protected String generatedGroupId;
 
+    /**
+     * Generated project artifactId default.
+     */
     @Parameter(property = "springMcp.artifactId", defaultValue = "generated-mcp-server")
     protected String generatedArtifactId;
 
-    @Parameter(property = "springMcp.version", defaultValue = "0.1.0-SNAPSHOT")
+    /**
+     * Generated project version default.
+     */
+    @Parameter(property = "springMcp.version", defaultValue = "1.0.0")
     protected String generatedVersion;
 
+    /**
+     * Base Java package for generated source files.
+     */
     @Parameter(property = "springMcp.basePackage", defaultValue = "dev.markozivkovic.generated")
     protected String generatedBasePackage;
 
+    /**
+     * Human-readable generated project name.
+     */
     @Parameter(property = "springMcp.projectName", defaultValue = "Generated MCP Server")
     protected String generatedProjectName;
 
+    /**
+     * Human-readable generated project description.
+     */
     @Parameter(property = "springMcp.description", defaultValue = "Generated Spring Boot MCP server")
     protected String generatedDescription;
 
+    /**
+     * Whether changed managed files may be overwritten during incremental generation.
+     */
     @Parameter(property = "springMcp.overwriteChangedFiles", defaultValue = "true")
     protected boolean overwriteChangedFiles;
 
+    /**
+     * Whether unchanged files should be logged in regeneration summaries.
+     */
     @Parameter(property = "springMcp.logUnchangedFiles", defaultValue = "false")
     protected boolean logUnchangedFiles;
 
+    /**
+     * Enables merge-safe ownership behavior for incremental regeneration.
+     */
     @Parameter(property = "springMcp.mergeSafe", defaultValue = "false")
     protected boolean mergeSafe;
 
+    /**
+     * Creates a new execution engine for the current goal invocation.
+     */
     protected GeneratorExecutionEngine engine() {
         return new GeneratorExecutionEngine();
     }
 
+    /**
+     * Builds canonical project defaults from plugin parameters.
+     */
     protected GeneratorProjectSpec defaults() {
         return new GeneratorProjectSpec(
                 generatedGroupId,
@@ -80,6 +142,9 @@ public abstract class AbstractGeneratorMojo extends AbstractMojo {
         );
     }
 
+    /**
+     * Resolves all execution paths (input, config, output, modules) for the current run.
+     */
     protected ResolvedExecutionPaths resolveExecutionPaths() {
         Path executionModule = (projectBaseDirectory == null
                 ? Path.of("").toAbsolutePath().normalize()
@@ -118,10 +183,16 @@ public abstract class AbstractGeneratorMojo extends AbstractMojo {
         );
     }
 
+    /**
+     * Resolves a user-provided path relative to the resolved input module.
+     */
     protected Path resolvePathInInputModule(File configuredPath, ResolvedExecutionPaths paths) {
         return paths.resolver().resolvePathInModule(configuredPath, paths.inputModuleDirectory());
     }
 
+    /**
+     * Resolves a user-provided path in the output context (output module or execution module).
+     */
     protected Path resolvePathInOutputContext(File configuredPath, ResolvedExecutionPaths paths) {
         Path baseDirectory = paths.outputModuleConfigured()
                 ? paths.outputModuleDirectory()
@@ -129,6 +200,9 @@ public abstract class AbstractGeneratorMojo extends AbstractMojo {
         return paths.resolver().resolvePathInModule(configuredPath, baseDirectory);
     }
 
+    /**
+     * Formats a resolved path for Maven log output.
+     */
     protected String displayPath(ResolvedExecutionPaths paths, Path path) {
         return paths.resolver().displayPath(path);
     }
@@ -244,6 +318,9 @@ public abstract class AbstractGeneratorMojo extends AbstractMojo {
         return executionModuleDirectory.resolve("target/generated-mcp-server").normalize();
     }
 
+    /**
+     * Resolved module and path context for one Mojo execution.
+     */
     protected record ResolvedExecutionPaths(
             ReactorModulePathResolver resolver,
             Path executionRootDirectory,

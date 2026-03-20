@@ -5,7 +5,10 @@ import java.util.Objects;
 import dev.markozivkovic.springmcpgenerator.core.model.GeneratorSpec;
 
 /**
- * One generation execution with canonical spec and file-level regeneration report.
+ * Result of one plugin generation/preview execution.
+ *
+ * @param spec effective canonical spec used for planning/writing
+ * @param report deterministic incremental regeneration report
  */
 public record GenerationExecutionResult(
         GeneratorSpec spec,

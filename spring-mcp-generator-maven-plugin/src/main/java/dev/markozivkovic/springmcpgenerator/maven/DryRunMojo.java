@@ -15,6 +15,9 @@ import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationE
 @Mojo(name = "dry-run")
 public class DryRunMojo extends AbstractGeneratorMojo {
 
+    /**
+     * Plans generated files and logs them without writing to disk.
+     */
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         try {

@@ -4,7 +4,12 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Simplified output schema metadata for generated handlers.
+ * Canonical output contract for one tool invocation.
+ *
+ * <p>This is intentionally simplified for current generation/runtime templates while still
+ * carrying enough metadata for deterministic code generation and inspection.</p>
+ *
+ * <p>Stable canonical model API.</p>
  */
 public record OutputSchema(
         String contentType,
