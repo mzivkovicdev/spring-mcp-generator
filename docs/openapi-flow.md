@@ -46,6 +46,10 @@ mvn -pl spring-mcp-generator-maven-plugin -am \
   -DspringMcp.inputSpec="$(pwd)/examples/minimal-order-api/openapi.yaml"
 ```
 
+Additional richer example:
+
+- `examples/advanced-order-api` demonstrates multiple methods, nested body flattening, and richer governance overrides.
+
 ## Output artifacts
 
 Default output location: `target/generated-mcp-server` (or module-aware equivalent in multi-module builds).

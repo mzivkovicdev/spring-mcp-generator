@@ -13,13 +13,15 @@ Status: release-candidate baseline (`1.0.0`). OpenAPI remains the most mature ge
 - Java 17
 - Maven 3.9+
 
-## Project status and maturity
+## Support and maturity matrix
 
-| Area | Current level | Notes |
+| Capability | Maturity label | Notes |
 | --- | --- | --- |
-| Primary generation path | OpenAPI flow (mature) | Best path for first production evaluations. |
-| Supported subsets | Controller/service scanning (conservative) | Supported patterns are explicit; unsupported shapes fail clearly. |
-| Not built in | Enterprise IAM, distributed audit/rate-limit backends | Extension points are generated, but integrations are not bundled. |
+| OpenAPI flow | primary | Most complete and most stable path for external evaluation. |
+| Controller flow | supported subset | Works for supported Spring MVC patterns; unsupported mappings fail clearly. |
+| Service flow | supported subset | Works for supported `@Service` + `@McpTool` patterns; unsupported shapes fail clearly. |
+| Regeneration planning goals | supported subset | Planning is deterministic and useful, but still conservative by design. |
+| Multi-module Maven support | supported subset | Practical and tested for explicit module configuration scenarios. |
 
 ## Why this project exists
 
@@ -100,6 +102,7 @@ Generated output is standard Spring Boot source code and resources, not opaque r
 - [Service flow](docs/service-flow.md)
 - [Configuration](docs/configuration.md)
 - [Regeneration](docs/regeneration.md)
+- [Troubleshooting](docs/troubleshooting.md)
 - [Releasing](docs/releasing.md)
 - [Architecture (for contributors)](docs/architecture.md)
 - [Roadmap](docs/roadmap.md)

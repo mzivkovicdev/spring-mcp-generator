@@ -45,3 +45,17 @@ jobs:
 
       - name: Build generated project
         run: mvn -B -q -DskipTests package -f target/generated-mcp-server/pom.xml
+
+      - name: Generate from advanced OpenAPI example
+        run: |
+          mvn -B -pl spring-mcp-generator-maven-plugin -am \
+            dev.markozivkovic:spring-mcp-generator-maven-plugin:${PROJECT_VERSION}:generate \
+            -DspringMcp.inputSpec="${GITHUB_WORKSPACE}/examples/advanced-order-api/openapi.yaml" \
+            -DspringMcp.generatorConfig="${GITHUB_WORKSPACE}/examples/advanced-order-api/mcp-generator.yaml" \
+            -DspringMcp.outputDirectory="${GITHUB_WORKSPACE}/target/generated-advanced-mcp-server"
+
+      - name: Verify advanced example manifest
+        run: |
+          test -f target/generated-advanced-mcp-server/src/main/resources/governance-manifest.json || { echo "Advanced example governance manifest is missing"; exit 1; }
+          grep -q '"sourceType": "openapi"' target/generated-advanced-mcp-server/src/main/resources/governance-manifest.json || { echo "Advanced example manifest sourceType check failed"; exit 1; }
+          grep -q '"toolCount": 4' target/generated-advanced-mcp-server/src/main/resources/governance-manifest.json || { echo "Advanced example manifest toolCount check failed"; exit 1; }

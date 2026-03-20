@@ -1,20 +1,30 @@
 # Releasing
 
-Use this checklist when preparing a public release.
+Use this checklist when preparing a public release candidate or tagged public release.
+
+## Required before public release
+
+A version should not be called a public release unless all of the following are true:
+
+- CI is green on `main`.
+- `mvn -B clean verify` passes locally from a clean checkout.
+- The documented OpenAPI example flow generates and the generated project builds.
+- README + docs reflect the real maturity/support state (no over-claims).
+- `CHANGELOG.md` includes accurate user-visible changes.
 
 ## 1) Confirm repository health
 
 - CI is green on `main`.
-- No failing tests in open PRs that must be included.
-- Open high-severity issues are reviewed and triaged.
+- No must-merge release blockers remain open.
+- High-severity issues are triaged with explicit release decision.
 
 ## 2) Prepare version and changelog
 
-- Set release version in root and module POMs (if not already set).
-- Remove snapshot markers for release builds.
+- Ensure release version is set in root/module POMs.
+- Remove snapshot markers for release artifacts.
 - Update [CHANGELOG.md](../CHANGELOG.md):
   - move release-ready items from `Unreleased` into a dated version section
-  - keep wording factual and user-visible
+  - keep entries factual and user-visible
 
 ## 3) Run full local verification
 
@@ -24,7 +34,7 @@ From repository root:
 mvn -B clean verify
 ```
 
-## 4) Verify documented example flow
+## 4) Verify documented example flows
 
 ```bash
 RELEASE_VERSION=1.0.0
@@ -36,6 +46,12 @@ mvn -pl spring-mcp-generator-maven-plugin -am \
   -DspringMcp.outputDirectory="$(pwd)/target/generated-mcp-server"
 
 mvn -q -DskipTests package -f target/generated-mcp-server/pom.xml
+
+mvn -pl spring-mcp-generator-maven-plugin -am \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:${RELEASE_VERSION}:generate \
+  -DspringMcp.inputSpec="$(pwd)/examples/advanced-order-api/openapi.yaml" \
+  -DspringMcp.generatorConfig="$(pwd)/examples/advanced-order-api/mcp-generator.yaml" \
+  -DspringMcp.outputDirectory="$(pwd)/target/generated-advanced-mcp-server"
 ```
 
 ## 5) Final documentation pass
@@ -43,6 +59,7 @@ mvn -q -DskipTests package -f target/generated-mcp-server/pom.xml
 - README reflects current maturity accurately.
 - Any behavior changes include matching docs updates.
 - Unsupported or not built-in integrations remain explicit.
+- Troubleshooting guidance covers common failures for external users.
 
 ## 6) Tag and publish GitHub release
 
@@ -50,7 +67,16 @@ mvn -q -DskipTests package -f target/generated-mcp-server/pom.xml
 - Push the tag.
 - Create a GitHub release with concise notes linked to changelog entries.
 
-## 7) Post-release follow-up
+## 7) Release notes guidance
+
+Keep release notes honest and practical:
+
+- Highlight what became safer or easier to use.
+- Call out important limitations (for example controller/service subset boundaries).
+- Include at least one known limitation section.
+- Avoid promising integrations that are not implemented.
+
+## 8) Post-release follow-up
 
 - Open/refresh roadmap items for deferred work.
 - Document known limitations honestly in release notes.

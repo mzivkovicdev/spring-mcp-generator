@@ -62,6 +62,7 @@ mvn -q -DskipTests package -f target/generated-mcp-server/pom.xml
   - [Service flow](service-flow.md)
 - Learn config and overrides: [Configuration](configuration.md)
 - Learn incremental/merge-safe behavior: [Regeneration](regeneration.md)
+- If something fails unexpectedly, check [Troubleshooting](troubleshooting.md)
 
 ## Common beginner mistakes
 
