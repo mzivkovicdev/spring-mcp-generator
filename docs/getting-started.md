@@ -56,6 +56,7 @@ mvn -q -DskipTests package -f target/generated-mcp-server/pom.xml
 
 ## What to do next
 
+- Fast external evaluation path: [Evaluation guide](evaluation-guide.md)
 - Learn input-specific details:
   - [OpenAPI flow](openapi-flow.md)
   - [Controller flow](controller-flow.md)

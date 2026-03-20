@@ -1,6 +1,8 @@
 package dev.markozivkovic.springmcpgenerator.scannerspringmvc;
 
+import java.io.File;
 import java.io.IOException;
+import java.net.JarURLConnection;
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Method;
@@ -312,7 +314,7 @@ public class SpringControllerScanner {
             Iterable<? extends JavaFileObject> compilationUnits = fileManager.getJavaFileObjectsFromPaths(sourceFiles);
             List<String> options = List.of(
                     "--release", "17",
-                    "-classpath", System.getProperty("java.class.path"),
+                    "-classpath", resolveCompilationClasspath(),
                     "-d", outputDirectory.toString()
             );
 
@@ -341,6 +343,75 @@ public class SpringControllerScanner {
         } catch (IOException e) {
             throw new GeneratorValidationException("Failed preparing source compilation for Spring controller scan.", e);
         }
+    }
+
+    private String resolveCompilationClasspath() {
+        Set<String> classpathEntries = new LinkedHashSet<>();
+
+        String javaClassPath = System.getProperty("java.class.path", "");
+        if (StringUtils.hasText(javaClassPath)) {
+            Arrays.stream(javaClassPath.split(Pattern.quote(File.pathSeparator)))
+                    .map(String::trim)
+                    .filter(StringUtils::hasText)
+                    .forEach(classpathEntries::add);
+        }
+
+        collectClassLoaderEntries(classpathEntries, Thread.currentThread().getContextClassLoader());
+        collectClassLoaderEntries(classpathEntries, SpringControllerScanner.class.getClassLoader());
+
+        if (classpathEntries.isEmpty()) {
+            throw new GeneratorValidationException("Failed resolving classpath for controller source compilation.");
+        }
+
+        return String.join(File.pathSeparator, classpathEntries);
+    }
+
+    private void collectClassLoaderEntries(Set<String> classpathEntries, ClassLoader classLoader) {
+        for (ClassLoader current = classLoader; current != null; current = current.getParent()) {
+            for (URL url : classLoaderUrls(current)) {
+                normalizeClasspathEntry(url).ifPresent(classpathEntries::add);
+            }
+        }
+    }
+
+    private List<URL> classLoaderUrls(ClassLoader classLoader) {
+        if (classLoader instanceof URLClassLoader urlClassLoader) {
+            return Arrays.asList(urlClassLoader.getURLs());
+        }
+
+        try {
+            Method method = classLoader.getClass().getMethod("getURLs");
+            Object value = method.invoke(classLoader);
+            if (value instanceof URL[] urls) {
+                return Arrays.asList(urls);
+            }
+        } catch (ReflectiveOperationException ignored) {
+            // no-op
+        }
+
+        return List.of();
+    }
+
+    private Optional<String> normalizeClasspathEntry(URL url) {
+        if ("file".equalsIgnoreCase(url.getProtocol())) {
+            try {
+                return Optional.of(Path.of(url.toURI()).toString());
+            } catch (Exception ignored) {
+                return Optional.of(Path.of(url.getPath()).toString());
+            }
+        }
+
+        if ("jar".equalsIgnoreCase(url.getProtocol())) {
+            try {
+                JarURLConnection connection = (JarURLConnection) url.openConnection();
+                URL jarFileUrl = connection.getJarFileURL();
+                return Optional.of(Path.of(jarFileUrl.toURI()).toString());
+            } catch (Exception ignored) {
+                return Optional.empty();
+            }
+        }
+
+        return Optional.empty();
     }
 
     private List<Class<?>> loadClasses(Path classesDirectory, List<Path> classFiles) {

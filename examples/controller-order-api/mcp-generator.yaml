@@ -1,0 +1,30 @@
+generator:
+  groupId: dev.markozivkovic
+  artifactId: controller-order-mcp-server
+  version: 1.0.0
+  basePackage: dev.markozivkovic.generated.controllerorders
+  projectName: Controller Order MCP Server
+  description: Generated MCP server from Spring MVC controller example
+
+mcp:
+  server:
+    name: controller-order-mcp-server
+    version: 1.0.0
+  toolDefaults:
+    authRequired: true
+    tags: [controller, orders]
+  tools:
+    - operationId: OrdersController.createOrder
+      exposedName: controller_create_order
+      exposure:
+        exposed: false
+        level: internal
+      audit:
+        enabled: true
+        maskFields: [customerId]
+      rateLimit:
+        requestsPerMinute: 20
+    - operationId: OrdersController.getOrder
+      enabled: true
+      exposedName: controller_get_order
+      tags: [controller, read]
