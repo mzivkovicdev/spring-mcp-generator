@@ -1,0 +1,48 @@
+generator:
+  groupId: dev.markozivkovic
+  artifactId: advanced-order-mcp-server
+  version: 1.0.0
+  basePackage: dev.markozivkovic.generated.advancedorders
+  projectName: Advanced Order MCP Server
+  description: Generated MCP server for advanced order operations
+
+mcp:
+  server:
+    name: advanced-order-mcp-server
+    version: 1.0.0
+  toolDefaults:
+    authRequired: true
+    tags: [orders, advanced]
+    rateLimit:
+      requestsPerMinute: 120
+  tools:
+    - operationId: createOrderV2
+      enabled: true
+      exposedName: create_order_v2
+      description: Create an order with extended input fields
+      tags: [orders, write]
+      audit:
+        enabled: true
+        maskFields: [paymentToken]
+      rateLimit:
+        requestsPerMinute: 30
+    - operationId: getOrderV2
+      enabled: true
+      exposedName: get_order_v2
+      exposure:
+        exposed: false
+        level: internal
+      tags: [orders, read]
+    - operationId: listOrdersV2
+      enabled: true
+      exposedName: list_orders_v2
+      tags: [orders, read]
+    - operationId: patchOrderStatusV2
+      enabled: true
+      exposedName: patch_order_status_v2
+      tags: [orders, write, status]
+      audit:
+        enabled: true
+        maskFields: [reason]
+    - operationId: deleteOrderV2
+      enabled: false
