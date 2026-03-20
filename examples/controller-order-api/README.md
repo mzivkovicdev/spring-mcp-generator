@@ -4,7 +4,7 @@ This example demonstrates Spring MVC controller scanning and generation (`genera
 
 ## What it demonstrates
 
-- scanning `@RestController` source code in `source` mode
+- scanning compiled controller classes in `compiled` mode
 - deterministic mapping from controller methods to tools
 - controller-flow overrides in `mcp-generator.yaml`
 - generated governance manifest for controller source type
@@ -14,10 +14,12 @@ This example demonstrates Spring MVC controller scanning and generation (`genera
 ```bash
 RELEASE_VERSION=1.0.0
 
+mvn -q -DskipTests compile -f "$(pwd)/examples/controller-order-api/pom.xml"
+
 mvn -pl spring-mcp-generator-maven-plugin -am \
   dev.markozivkovic:spring-mcp-generator-maven-plugin:${RELEASE_VERSION}:generate-from-controllers \
-  -DspringMcp.controllerScanPath="$(pwd)/examples/controller-order-api/src/main/java" \
-  -DspringMcp.controllerScanMode=source \
+  -DspringMcp.controllerScanPath="$(pwd)/examples/controller-order-api/target/classes" \
+  -DspringMcp.controllerScanMode=compiled \
   -DspringMcp.generatorConfig="$(pwd)/examples/controller-order-api/mcp-generator.yaml" \
   -DspringMcp.outputDirectory="$(pwd)/target/generated-controller-order-mcp-server"
 ```
@@ -27,8 +29,8 @@ Optional analysis-first run:
 ```bash
 mvn -pl spring-mcp-generator-maven-plugin -am \
   dev.markozivkovic:spring-mcp-generator-maven-plugin:${RELEASE_VERSION}:analyze-controllers \
-  -DspringMcp.controllerScanPath="$(pwd)/examples/controller-order-api/src/main/java" \
-  -DspringMcp.controllerScanMode=source \
+  -DspringMcp.controllerScanPath="$(pwd)/examples/controller-order-api/target/classes" \
+  -DspringMcp.controllerScanMode=compiled \
   -DspringMcp.controllerAnalysisOutputFile="$(pwd)/target/controller-order-analysis.json"
 ```
 

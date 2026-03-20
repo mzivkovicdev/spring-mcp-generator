@@ -54,10 +54,12 @@ mvn -pl spring-mcp-generator-maven-plugin -am \
   -DspringMcp.generatorConfig="$(pwd)/examples/advanced-order-api/mcp-generator.yaml" \
   -DspringMcp.outputDirectory="$(pwd)/target/generated-advanced-mcp-server"
 
+mvn -q -DskipTests compile -f "$(pwd)/examples/controller-order-api/pom.xml"
+
 mvn -pl spring-mcp-generator-maven-plugin -am \
   dev.markozivkovic:spring-mcp-generator-maven-plugin:${RELEASE_VERSION}:generate-from-controllers \
-  -DspringMcp.controllerScanPath="$(pwd)/examples/controller-order-api/src/main/java" \
-  -DspringMcp.controllerScanMode=source \
+  -DspringMcp.controllerScanPath="$(pwd)/examples/controller-order-api/target/classes" \
+  -DspringMcp.controllerScanMode=compiled \
   -DspringMcp.generatorConfig="$(pwd)/examples/controller-order-api/mcp-generator.yaml" \
   -DspringMcp.outputDirectory="$(pwd)/target/generated-controller-order-mcp-server"
 ```

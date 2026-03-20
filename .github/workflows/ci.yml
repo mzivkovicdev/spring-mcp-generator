@@ -62,10 +62,12 @@ jobs:
 
       - name: Generate from controller example
         run: |
+          mvn -B -q -DskipTests compile -f "${GITHUB_WORKSPACE}/examples/controller-order-api/pom.xml"
+
           mvn -B -pl spring-mcp-generator-maven-plugin -am \
             dev.markozivkovic:spring-mcp-generator-maven-plugin:${PROJECT_VERSION}:generate-from-controllers \
-            -DspringMcp.controllerScanPath="${GITHUB_WORKSPACE}/examples/controller-order-api/src/main/java" \
-            -DspringMcp.controllerScanMode=source \
+            -DspringMcp.controllerScanPath="${GITHUB_WORKSPACE}/examples/controller-order-api/target/classes" \
+            -DspringMcp.controllerScanMode=compiled \
             -DspringMcp.generatorConfig="${GITHUB_WORKSPACE}/examples/controller-order-api/mcp-generator.yaml" \
             -DspringMcp.outputDirectory="${GITHUB_WORKSPACE}/target/generated-controller-order-mcp-server"
 
