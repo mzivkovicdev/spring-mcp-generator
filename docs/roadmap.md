@@ -1,32 +1,33 @@
 # Roadmap
 
-## Completed in current codebase
+This roadmap is intentionally short and conservative.
 
-- OpenAPI-first canonical mapping and generation flow
-- Spring MVC controller scanning + analysis + generation (`analyze-controllers`, `generate-from-controllers`)
-- Spring service scanning + analysis + generation (`analyze-services`, `generate-from-services`)
-- shared canonical model across OpenAPI/controller/service inputs
-- deterministic override/config DSL with legacy and modern selector forms
-- governance/security metadata propagation and basic runtime enforcement hooks
-- deterministic analysis export model (JSON)
-- incremental regeneration reporting
-- merge-safe generation with ownership/conflict reporting
-- practical multi-module Maven support (`inputModule`, `outputModule`)
-- generated-project smoke fixtures and integration-style verification
-- dedicated regeneration planning goals (`plan-regeneration`, `plan-regeneration-from-controllers`, `plan-regeneration-from-services`)
+## Implemented today
+
+- OpenAPI generation path with validation, dry-run, generation, and regeneration planning.
+- Controller flow with analysis, generation, and regeneration planning.
+- Service flow with analysis, generation, and regeneration planning.
+- Shared canonical model across all three flows.
+- Deterministic override/governance config with validation.
+- Generated runtime governance hooks and governance manifest export.
+- Incremental and merge-safe regeneration behavior.
+- Multi-module Maven path/module support.
 
 ## Current priorities
 
-1. Improve schema/type coverage while keeping deterministic behavior and explicit unsupported reporting.
-2. Improve generated project ergonomics (readability, extensibility, customization points).
-3. Continue hardening regeneration and module UX for real-world repositories.
-4. Expand test depth for edge-case scanner and override interactions.
+1. Expand supported schema/type patterns without reducing determinism.
+2. Improve generated project ergonomics and extension points.
+3. Harden scanner edge cases and error reporting.
+4. Continue improving regeneration UX for real mixed-generated/manual repositories.
 
-## Future work (not implemented yet)
+## Not implemented yet
 
-1. Richer governance integrations:
-   - framework-level auth integration
-   - persistent/distributed audit sinks
-   - distributed rate-limiting
-2. Broader schema/runtime support beyond current practical v1 constraints.
-3. Non-Maven build-system support (only if explicitly prioritized).
+- Full enterprise policy-engine/IAM integration.
+- Distributed built-in rate-limit and audit infrastructure backends.
+- Non-Maven build-system support.
+- Dashboard/UI features.
+
+## Notes on maturity
+
+- OpenAPI remains the primary and most mature path.
+- Controller/service flows are practical but intentionally conservative in supported pattern coverage.

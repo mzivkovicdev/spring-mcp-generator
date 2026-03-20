@@ -1,110 +1,118 @@
 # Architecture
 
-## Overview
+Read this after `README.md` and `docs/getting-started.md`.
 
-Spring MCP Generator follows a three-layer architecture:
+This document is for contributors who need to understand where to implement changes without breaking flow boundaries.
 
-1. Input readers/scanners
-   - `OpenApiCanonicalModelReader`
-   - `SpringMvcCanonicalModelReader` + `SpringControllerScanner`
-   - `SpringServiceCanonicalModelReader` + `ServiceMethodScanner`
-2. Canonical model (`spring-mcp-generator-core`)
-   - `GeneratorSpec`, `GeneratorProjectSpec`, `McpServerSpec`, `ToolDefinition`
-   - shared schema and governance metadata (`InputSchema`, `OutputSchema`, `ExposurePolicy`, `SecurityPolicy`, `AuditPolicy`, `RateLimitPolicy`)
-3. Generation and plugin orchestration
-   - `SpringBootMcpProjectGenerator` (deterministic plan + template rendering)
-   - Maven plugin mojos for analysis/generation workflows
+## System shape
 
-The key rule is that all input modes map into the same canonical model before generation.
+Spring MCP Generator has three layers:
+
+1. Input mapping layer (OpenAPI, controller scanner, service scanner)
+2. Canonical model layer (`spring-mcp-generator-core`)
+3. Generation/orchestration layer (codegen + Maven plugin)
+
+The core rule: input-specific details end before generation starts. All flows generate from the same canonical model.
 
 ## Module boundaries
 
 - `spring-mcp-generator-core`
-  - canonical model
-  - reader/generator contracts
-  - override/config parsing and deterministic override application
+  - canonical model (`GeneratorSpec`, `McpServerSpec`, `ToolDefinition`, schema/policy records)
+  - shared contracts (`CanonicalModelReader`, `ProjectGenerator`)
+  - config parsing and override application (`GeneratorConfigParser`, `ToolOverrideApplier`)
+
 - `spring-mcp-generator-openapi`
-  - OpenAPI parsing + validation
-  - mapping OpenAPI operations into canonical tools
+  - OpenAPI parsing/validation
+  - deterministic mapping to canonical tools
+
 - `spring-mcp-generator-scanner-springmvc`
-  - Spring MVC controller scanning (source or compiled)
+  - Spring MVC scanning (source or compiled)
   - supported/unsupported operation analysis
-  - controller-derived canonical mapping
+  - canonical mapping from controller methods
+
 - `spring-mcp-generator-scanner-service`
-  - Spring service scanning (source or compiled)
+  - service scanning (source or compiled)
   - exposed/not-exposed/unsupported method analysis
-  - service-derived canonical mapping
+  - canonical mapping from service methods
+
 - `spring-mcp-generator-codegen`
-  - FreeMarker-driven output rendering
-  - deterministic generated project structure and contents
+  - deterministic project planning and file generation
+  - FreeMarker templates (`.ftl`) for generated text files
+
 - `spring-mcp-generator-maven-plugin`
-  - goals: `generate`, `validate`, `dry-run`, `plan-regeneration`, `analyze-controllers`, `generate-from-controllers`, `plan-regeneration-from-controllers`, `analyze-services`, `generate-from-services`, `plan-regeneration-from-services`
-  - module-aware path resolution and regeneration behavior
+  - Maven goals and execution wiring
+  - module-aware path resolution
+  - incremental/merge-safe regeneration and planning
 
-## Input flows
+## Canonical model pipeline
 
-### OpenAPI flow
+All generation paths follow the same conceptual pipeline:
 
-`inputSpec` -> `OpenApiCanonicalModelReader` -> canonical `GeneratorSpec` -> `SpringBootMcpProjectGenerator`
+1. Read input (OpenAPI/controller/service).
+2. Build canonical `GeneratorSpec`.
+3. Parse and apply overrides/governance config.
+4. Generate deterministic file plan.
+5. Apply incremental/merge-safe write strategy (or preview in planning goals).
 
-### Controller flow
+This keeps behavior consistent across input modes and reduces duplicated generation logic.
 
-controller scan path (`.java` / `.class`) -> `SpringControllerScanner` -> `SpringMvcCanonicalModelReader` -> canonical `GeneratorSpec` -> generator
+## Input-specific logic vs generation logic
 
-### Service flow
+Keep these concerns separate:
 
-service scan path (`.java` / `.class`) -> `ServiceMethodScanner` -> `SpringServiceCanonicalModelReader` -> canonical `GeneratorSpec` -> generator
+- Input modules decide what can be mapped and what is unsupported.
+- Core config/override logic decides effective tool state.
+- Codegen generates project files from the effective canonical tool set.
 
-For overloaded controller/service methods, scanners keep deterministic operation identity by suffixing overloaded method names with
-parameter-type signatures (for example `OrdersService.find__java_lang_string`), while non-overloaded methods keep the existing
-`ClassName.methodName` identity.
-
-All three generation flows use the same override/governance application pipeline from core config components.
+Do not add input-specific branching directly in templates unless truly unavoidable.
 
 ## Override and governance flow
 
-1. `GeneratorConfigParser` parses `mcp-generator.yaml`.
-2. `ToolOverrideApplier` validates references/selectors and applies deterministic precedence:
-   - base discovered tool
-   - `toolDefaults`
-   - `toolOverrides.byToolName`
-   - `toolOverrides.byOperationId`
-3. Selection and enablement are enforced.
-4. Validation fails on unknown selectors, invalid names, duplicate resulting tool names, invalid audit/rate-limit values, and unknown mask fields.
+`GeneratorConfigParser` reads `mcp-generator.yaml`, then `ToolOverrideApplier` applies deterministic precedence:
 
-Governance metadata is preserved across input modes and propagated to generated runtime hooks.
+1. discovered base tool
+2. `toolDefaults`
+3. `toolOverrides.byToolName`
+4. `toolOverrides.byOperationId`
 
-## Generated runtime flow
+Selection/include/exclude and validation run in the same flow.
 
-1. Generated tool handler receives invocation.
-2. Governance checks/hooks run (exposure, auth, audit, rate-limit).
-3. Handler delegates to generated `UpstreamApiClient` by operation.
-4. Client maps canonical input fields to HTTP path/query/body and calls upstream via `RestClient`.
-5. Response is normalized for MCP tool output.
+Effective governance metadata is carried through canonical `ToolDefinition` and used by:
 
-Current generated governance runtime is practical and inspectable, not a full enterprise policy engine.
-Default authorizer/rate-limit/audit beans are generated with conditional wiring so Spring applications can replace them with project-specific implementations cleanly.
-Generated projects also include a deterministic governance manifest (`src/main/resources/governance-manifest.json`) derived from effective post-override canonical tool definitions.
+- generated runtime governance hooks
+- generated `governance-manifest.json`
 
-## Regeneration and multi-module behavior
+## Generated runtime (high level)
 
-- Incremental generation tracks added/changed/unchanged/skipped/conflict file states.
-- Merge-safe mode distinguishes managed vs protected files and reports conflicts explicitly.
-- Dedicated planning goals (`plan-regeneration*`) reuse the same incremental/merge-safe classification path without writing files.
-- Planning behavior respects `overwriteChangedFiles`, so changed files are classified as `SKIPPED` when overwrite is disabled.
-- Maven plugin supports module-aware execution via `springMcp.inputModule` / `springMcp.outputModule`.
-- When run from a reactor root with multiple modules, scan goals fail clearly on ambiguous module selection unless module/path is provided explicitly.
+Generated runtime wiring is intentionally explicit:
 
-## Analysis export
+1. tool handlers receive invocation input
+2. governance hooks run (exposure/auth/audit/rate-limit)
+3. handler delegates to `UpstreamApiClient`
+4. client maps canonical fields to HTTP request parts
+5. normalized output is returned
 
-Analysis goals emit deterministic JSON export (`analysis-export-v1`):
-- controller analysis: operation status (`SUPPORTED` / `UNSUPPORTED`)
-- service analysis: method status (`EXPOSED` / `NOT_EXPOSED` / `UNSUPPORTED`)
+Default auth/audit/rate-limit beans are generated with Spring replacement hooks (`@ConditionalOnMissingBean`) so projects can plug in custom implementations.
 
-Exports include source summaries, operation/method metadata, canonical schema details, and governance metadata for supported/exposed tools.
+## Analysis and export artifacts
 
-## Template-first generation
+Analysis goals (`analyze-controllers`, `analyze-services`) produce deterministic JSON reports (`analysis-export-v1`) from scanner output.
 
-Generated text files are rendered from FreeMarker templates in `spring-mcp-generator-codegen/src/main/resources/templates`.
+Generation goals produce source/resources and a deterministic governance inventory manifest (`governance-manifest-v1`) from effective canonical tool definitions.
 
-Java code prepares template models and file ownership metadata; template files define output layout.
+## Regeneration and planning
+
+The plugin uses an incremental comparison model with file status classification (`ADDED`, `CHANGED`, `UNCHANGED`, `SKIPPED`, `CONFLICT`).
+
+Planning goals (`plan-regeneration*`) run the same classification path without writing files.
+
+Merge-safe mode adds managed/protected ownership semantics to reduce accidental overwrite of user-edited files.
+
+## Determinism expectations
+
+Contributors should preserve:
+
+- stable tool identity mapping
+- stable ordering in generated outputs
+- stable JSON/export structures
+- explicit unsupported reporting instead of silent fallback behavior

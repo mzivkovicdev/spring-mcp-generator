@@ -1,68 +1,44 @@
 # Spring MCP Generator
 
-Spring MCP Generator is a Maven-first generator and analysis tool that maps OpenAPI specs and Spring application code into a shared canonical model, then generates readable Spring Boot MCP server projects.
+Spring MCP Generator is a Java/Maven tool that turns existing API definitions or Spring code into a generated Spring Boot MCP server project.
 
-Status: experimental (`0.1.0-SNAPSHOT`).
+It supports three input flows: OpenAPI 3.x, Spring MVC `@RestController` scanning, and Spring `@Service` scanning. All flows map into one canonical model, then generate deterministic and readable code you can inspect and customize.
 
-## What it does today
+Status: experimental (`0.1.0-SNAPSHOT`). OpenAPI is the most mature generation path.
 
-Supported input modes:
-- OpenAPI 3.x
-- Spring MVC `@RestController` scanning
-- Spring `@Service` scanning
+## Why this project exists
 
-Supported Maven plugin goals:
-- `generate`
-- `validate`
-- `dry-run`
-- `plan-regeneration`
-- `analyze-controllers`
-- `generate-from-controllers`
-- `plan-regeneration-from-controllers`
-- `analyze-services`
-- `generate-from-services`
-- `plan-regeneration-from-services`
+Most teams already have API contracts or Spring code, but not MCP-ready server projects. This project gives you a practical bridge: analyze what you already have, generate a working Spring Boot MCP server skeleton, then adapt it to your runtime and governance needs.
 
-Implemented capability areas:
-- canonical internal model decoupled from source-specific APIs
-- deterministic OpenAPI/controller/service mapping to `ToolDefinition` and schema/policy records
-- deterministic Spring Boot project generation via FreeMarker templates (`.ftl`)
-- override/config DSL with validation (`mcp.tools`, `toolDefaults`, `toolOverrides`, `selection`)
-- shared governance/security metadata (exposure, auth, audit, rate-limit, tags)
-- generated runtime governance hooks (authorizer/audit/rate-limit/invocation orchestration)
-- Spring-friendly default governance bean wiring with safe override hooks (`@ConditionalOnMissingBean`)
-- generated governance manifest (`src/main/resources/governance-manifest.json`) with effective tool inventory
-- deterministic analysis export for controllers/services (JSON)
-- incremental regeneration with added/changed/unchanged/skipped reporting
-- merge-safe generation with ownership/conflict reporting
-- multi-module Maven execution with explicit module selection support
-- generated-project smoke fixtures and integration-style verification
+## What it can do today
 
-## Current positioning
+- Generate Spring Boot MCP server code from OpenAPI, controllers, or services.
+- Analyze controller/service inputs before generation.
+- Apply deterministic override/governance config from `mcp-generator.yaml`.
+- Support incremental and merge-safe regeneration with planning goals.
+- Produce machine-readable outputs:
+  - analysis export (`analysis-export-v1`)
+  - generated governance manifest (`governance-manifest-v1`)
 
-OpenAPI remains the primary and most mature generation path.
+## Which flow should I use?
 
-Controller-driven and service-driven generation flows are implemented and route through the same canonical-model-to-codegen pipeline, with explicit supported/unsupported reporting and fail-fast validation for unsupported patterns.
+| Choose this flow | When it is the best fit |
+| --- | --- |
+| OpenAPI flow | You already have a maintained OpenAPI 3.x contract and want the most mature path. |
+| Controller flow | Your source of truth is Spring MVC endpoints and you want tool mapping from HTTP controllers. |
+| Service flow | You want to expose service-layer capabilities (annotated with `@McpTool`) instead of controller endpoints. |
 
-## Module layout
+If you are trying the project for the first time, start with OpenAPI.
 
-- `spring-mcp-generator-core`: canonical model, shared contracts, override/config parsing and application
-- `spring-mcp-generator-openapi`: OpenAPI parsing/validation and canonical mapping
-- `spring-mcp-generator-scanner-springmvc`: Spring MVC scanning and canonical mapping
-- `spring-mcp-generator-scanner-service`: Spring service scanning and canonical mapping
-- `spring-mcp-generator-codegen`: deterministic Spring Boot MCP project generation
-- `spring-mcp-generator-maven-plugin`: Maven goals and module-aware orchestration
-- `examples/minimal-order-api`: sample OpenAPI + config input
+## Quick start (OpenAPI, first success)
 
-## Quick start
-
-1. Build and test:
+1. Build the project:
 
 ```bash
 mvn clean test
 ```
 
-2. OpenAPI generation:
+2. Generate from the provided example:
 
 ```bash
 mvn -pl spring-mcp-generator-maven-plugin -am \
@@ -72,72 +48,53 @@ mvn -pl spring-mcp-generator-maven-plugin -am \
   -DspringMcp.outputDirectory="$(pwd)/target/generated-mcp-server"
 ```
 
-2a. OpenAPI regeneration plan (no writes):
+3. Inspect generated output in `target/generated-mcp-server`.
 
-```bash
-mvn -pl spring-mcp-generator-maven-plugin -am \
-  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:plan-regeneration \
-  -DspringMcp.inputSpec="$(pwd)/examples/minimal-order-api/openapi.yaml" \
-  -DspringMcp.generatorConfig="$(pwd)/examples/minimal-order-api/mcp-generator.yaml" \
-  -DspringMcp.outputDirectory="$(pwd)/target/generated-mcp-server"
-```
+## What gets generated
 
-3. Controller analysis and generation:
+Generated output is standard Spring Boot source code and resources, not opaque runtime magic. Typical files include:
 
-```bash
-mvn -pl spring-mcp-generator-maven-plugin -am \
-  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:analyze-controllers \
-  -DspringMcp.controllerScanMode=auto \
-  -DspringMcp.failOnUnsupported=false
+- `pom.xml` and Spring Boot application entrypoint
+- MCP tool registration/config classes
+- Tool handler classes
+- HTTP delegation client (`UpstreamApiClient`)
+- Governance runtime hooks (auth/audit/rate-limit extension points)
+- `application.yml`
+- `src/main/resources/governance-manifest.json` (effective post-override tool governance inventory)
 
-mvn -pl spring-mcp-generator-maven-plugin -am \
-  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:generate-from-controllers \
-  -DspringMcp.controllerScanMode=auto \
-  -DspringMcp.failOnUnsupported=true \
-  -DspringMcp.outputDirectory="$(pwd)/target/generated-from-controllers"
+## Maven plugin goals (at a glance)
 
-mvn -pl spring-mcp-generator-maven-plugin -am \
-  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:plan-regeneration-from-controllers \
-  -DspringMcp.controllerScanMode=auto \
-  -DspringMcp.failOnUnsupported=true \
-  -DspringMcp.outputDirectory="$(pwd)/target/generated-from-controllers"
-```
+- OpenAPI: `validate`, `dry-run`, `generate`, `plan-regeneration`
+- Controller: `analyze-controllers`, `generate-from-controllers`, `plan-regeneration-from-controllers`
+- Service: `analyze-services`, `generate-from-services`, `plan-regeneration-from-services`
 
-4. Service analysis and generation:
+## Modules
 
-```bash
-mvn -pl spring-mcp-generator-maven-plugin -am \
-  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:analyze-services \
-  -DspringMcp.serviceScanMode=auto \
-  -DspringMcp.failOnUnsupported=false
+- `spring-mcp-generator-core`: canonical model, shared contracts, override/config logic
+- `spring-mcp-generator-openapi`: OpenAPI parsing and canonical mapping
+- `spring-mcp-generator-scanner-springmvc`: controller scanning and mapping
+- `spring-mcp-generator-scanner-service`: service scanning and mapping
+- `spring-mcp-generator-codegen`: deterministic Spring Boot project generation (FreeMarker templates)
+- `spring-mcp-generator-maven-plugin`: Maven goals and orchestration
 
-mvn -pl spring-mcp-generator-maven-plugin -am \
-  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:generate-from-services \
-  -DspringMcp.serviceScanMode=auto \
-  -DspringMcp.failOnUnsupported=true \
-  -DspringMcp.outputDirectory="$(pwd)/target/generated-from-services"
+## Documentation map
 
-mvn -pl spring-mcp-generator-maven-plugin -am \
-  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:plan-regeneration-from-services \
-  -DspringMcp.serviceScanMode=auto \
-  -DspringMcp.failOnUnsupported=true \
-  -DspringMcp.outputDirectory="$(pwd)/target/generated-from-services"
-```
+- [Getting started](docs/getting-started.md)
+- [OpenAPI flow](docs/openapi-flow.md)
+- [Controller flow](docs/controller-flow.md)
+- [Service flow](docs/service-flow.md)
+- [Configuration](docs/configuration.md)
+- [Regeneration](docs/regeneration.md)
+- [Architecture (for contributors)](docs/architecture.md)
+- [Roadmap](docs/roadmap.md)
 
-5. Build generated project:
+## Current limitations
 
-```bash
-mvn -q -DskipTests package -f "$(pwd)/target/generated-from-services/pom.xml"
-```
+- OpenAPI flow is primary and most mature.
+- Controller/service flows are usable and tested, but support conservative subsets with explicit unsupported reporting.
+- No built-in enterprise IAM platform integration.
+- No distributed rate-limit backend or distributed audit backend by default (extension points are generated).
 
-## What is intentionally still limited
+## Contributing
 
-- no enterprise IAM/policy engine integration
-- no distributed rate-limit or durable enterprise audit backend by default
-- no non-Spring framework support
-
-## Docs
-
-- [`docs/architecture.md`](docs/architecture.md)
-- [`docs/configuration.md`](docs/configuration.md)
-- [`docs/roadmap.md`](docs/roadmap.md)
+Issues and PRs are welcome. Start with `docs/getting-started.md` for local setup, then `docs/architecture.md` for contributor context.
