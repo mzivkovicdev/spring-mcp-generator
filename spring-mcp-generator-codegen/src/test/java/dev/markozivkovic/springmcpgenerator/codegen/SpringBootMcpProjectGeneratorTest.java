@@ -204,6 +204,7 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(toolAuthorizerContent.contains("authorize(request.registration(), request.input())"));
         assertTrue(authorizerContent.contains("ToolGovernanceException.authenticationRequired"));
         assertTrue(authorizerContent.contains("authorize(ToolAuthorizationRequest.from(registration, input))"));
+        assertTrue(authorizerContent.contains("@ConditionalOnMissingBean(ToolAuthorizer.class)"));
         assertTrue(authorizationRequestContent.contains("SpringSecurityAuthenticationResolver.resolve()"));
         assertTrue(authorizationRequestContent.contains("normalizedInput.put(\"auth.subject\", resolvedAuthentication.subject())"));
         assertTrue(springSecurityResolverContent.contains("Class.forName(\"org.springframework.security.core.context.SecurityContextHolder\")"));
@@ -217,6 +218,7 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(auditHookContent.contains("AuditMasking.maskInput"));
         assertTrue(auditHookContent.contains("ToolAuditEvent.Outcome.FAILURE"));
         assertTrue(auditHookContent.contains("auditSink.write(event)"));
+        assertTrue(auditHookContent.contains("@ConditionalOnMissingBean(ToolAuditHook.class)"));
         assertTrue(toolRateLimitRequestContent.contains("public static ToolRateLimitRequest from"));
         assertTrue(toolRateLimitRequestContent.contains("resolveSubject"));
         assertTrue(toolRateLimitDecisionContent.contains("ToolRateLimitDecision allow"));
@@ -227,6 +229,7 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(rateLimiterContent.contains("public ToolRateLimitDecision evaluate(ToolRateLimitRequest request)"));
         assertTrue(rateLimiterContent.contains("ToolRateLimitDecision.deny"));
         assertTrue(rateLimiterContent.contains("ToolRateLimitDecision.allow"));
+        assertTrue(rateLimiterContent.contains("@ConditionalOnMissingBean(ToolRateLimiter.class)"));
         assertTrue(toolRateLimiterContent.contains("ToolGovernanceException.rateLimitExceeded"));
 
         assertTrue(appConfigContent.contains("generated:"));

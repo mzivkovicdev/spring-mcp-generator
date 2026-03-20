@@ -30,6 +30,7 @@ Implemented capability areas:
 - override/config DSL with validation (`mcp.tools`, `toolDefaults`, `toolOverrides`, `selection`)
 - shared governance/security metadata (exposure, auth, audit, rate-limit, tags)
 - generated runtime governance hooks (authorizer/audit/rate-limit/invocation orchestration)
+- Spring-friendly default governance bean wiring with safe override hooks (`@ConditionalOnMissingBean`)
 - deterministic analysis export for controllers/services (JSON)
 - incremental regeneration with added/changed/unchanged/skipped reporting
 - merge-safe generation with ownership/conflict reporting
@@ -131,7 +132,7 @@ mvn -q -DskipTests package -f "$(pwd)/target/generated-from-services/pom.xml"
 ## What is intentionally still limited
 
 - no enterprise IAM/policy engine integration
-- no distributed rate-limit or persistent audit backend by default
+- no distributed rate-limit or durable enterprise audit backend by default
 - no non-Spring framework support
 
 ## Docs

@@ -2,10 +2,12 @@ package ${basePackage}.governance;
 
 import java.util.Map;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.stereotype.Component;
 
 import ${basePackage}.config.ToolRegistration;
 
+@ConditionalOnMissingBean(ToolAuthorizer.class)
 @Component
 public class DefaultToolAuthorizer implements ToolAuthorizer {
 

@@ -814,6 +814,9 @@ class GeneratorExecutionEngineIntegrationTest {
                 import org.junit.jupiter.api.AfterEach;
                 import org.junit.jupiter.api.BeforeEach;
                 import org.junit.jupiter.api.Test;
+                import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+                import org.springframework.context.annotation.Bean;
+                import org.springframework.context.annotation.Configuration;
                 import org.springframework.security.core.Authentication;
                 import org.springframework.security.core.SimpleGrantedAuthority;
                 import org.springframework.security.core.context.SecurityContext;
@@ -1221,6 +1224,49 @@ class GeneratorExecutionEngineIntegrationTest {
                         assertEquals(0, sink.events.size());
                     }
 
+                    @Test
+                    void springContextAllowsReplacingDefaultGovernanceBeans() {
+                        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+                            context.register(CustomGovernanceBeans.class);
+                            context.scan("%1$s.governance");
+                            context.refresh();
+
+                            Map<String, ToolAuthorizer> authorizers = context.getBeansOfType(ToolAuthorizer.class);
+                            Map<String, ToolRateLimiter> rateLimiters = context.getBeansOfType(ToolRateLimiter.class);
+                            Map<String, ToolAuditHook> auditHooks = context.getBeansOfType(ToolAuditHook.class);
+                            Map<String, ToolAuditSink> auditSinks = context.getBeansOfType(ToolAuditSink.class);
+
+                            assertEquals(1, authorizers.size());
+                            assertEquals(1, rateLimiters.size());
+                            assertEquals(1, auditHooks.size());
+                            assertEquals(1, auditSinks.size());
+                            assertTrue(authorizers.values().iterator().next() instanceof CustomToolAuthorizer);
+                            assertTrue(rateLimiters.values().iterator().next() instanceof CustomToolRateLimiter);
+                            assertTrue(auditHooks.values().iterator().next() instanceof CustomToolAuditHook);
+
+                            ToolInvocationGovernance contextGovernance = context.getBean(ToolInvocationGovernance.class);
+                            ToolRegistration registration = new ToolRegistration(
+                                    "context_tool",
+                                    "Context tool",
+                                    "POST",
+                                    "/context",
+                                    true,
+                                    true,
+                                    "public",
+                                    List.of("context"),
+                                    false,
+                                    false,
+                                    List.of(),
+                                    null
+                            );
+                            Map<String, Object> governedInput = contextGovernance.beforeInvocation(
+                                    registration,
+                                    Map.of("payload", "ok")
+                            );
+                            assertEquals("ok", governedInput.get("payload"));
+                        }
+                    }
+
                     private ToolRegistration securedRegistration() {
                         return new ToolRegistration(
                                 "secured_tool",
@@ -1245,6 +1291,64 @@ class GeneratorExecutionEngineIntegrationTest {
 
                     private ToolRateLimiter noOpRateLimiter() {
                         return request -> ToolRateLimitDecision.allow("no-op");
+                    }
+
+                    @Configuration(proxyBeanMethods = false)
+                    static class CustomGovernanceBeans {
+                        @Bean
+                        ToolAuthorizer toolAuthorizer() {
+                            return new CustomToolAuthorizer();
+                        }
+
+                        @Bean
+                        ToolRateLimiter toolRateLimiter() {
+                            return new CustomToolRateLimiter();
+                        }
+
+                        @Bean
+                        ToolAuditHook toolAuditHook() {
+                            return new CustomToolAuditHook();
+                        }
+
+                        @Bean
+                        ToolAuditSink toolAuditSink() {
+                            return event -> { };
+                        }
+                    }
+
+                    private static final class CustomToolAuthorizer implements ToolAuthorizer {
+                        @Override
+                        public void authorize(ToolRegistration registration, Map<String, Object> input) {
+                        }
+                    }
+
+                    private static final class CustomToolRateLimiter implements ToolRateLimiter {
+                        @Override
+                        public ToolRateLimitDecision evaluate(ToolRateLimitRequest request) {
+                            return ToolRateLimitDecision.allow("custom");
+                        }
+                    }
+
+                    private static final class CustomToolAuditHook implements ToolAuditHook {
+                        @Override
+                        public void onInvocationStart(ToolRegistration registration, Map<String, Object> input) {
+                        }
+
+                        @Override
+                        public void onInvocationSuccess(
+                                ToolRegistration registration,
+                                Map<String, Object> input,
+                                Map<String, Object> output
+                        ) {
+                        }
+
+                        @Override
+                        public void onInvocationFailure(
+                                ToolRegistration registration,
+                                Map<String, Object> input,
+                                RuntimeException error
+                        ) {
+                        }
                     }
 
                     private static final class CapturingAuditHook implements ToolAuditHook {

@@ -83,6 +83,7 @@ Governance metadata is preserved across input modes and propagated to generated 
 5. Response is normalized for MCP tool output.
 
 Current generated governance runtime is practical and inspectable, not a full enterprise policy engine.
+Default authorizer/rate-limit/audit beans are generated with conditional wiring so Spring applications can replace them with project-specific implementations cleanly.
 
 ## Regeneration and multi-module behavior
 

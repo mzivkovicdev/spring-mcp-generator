@@ -194,6 +194,14 @@ Runtime effect in generated projects:
 - audit-enabled tools call `ToolAuditHook` with masking support
 - rate-limited tools call `ToolRateLimiter`
 
+Default generated governance beans are safe to replace in Spring:
+- `DefaultToolAuthorizer` is conditional on missing `ToolAuthorizer`
+- `InMemoryToolRateLimiter` is conditional on missing `ToolRateLimiter`
+- `LoggingToolAuditHook` is conditional on missing `ToolAuditHook`
+- `JsonLinesFileToolAuditSink` is conditional on missing `ToolAuditSink`
+
+This enables project-specific distributed/enterprise integrations by providing custom beans, while the generated defaults remain deterministic and local.
+
 When multiple auth aliases are present (`authRequired`, `security.authRequired`, `security.authenticated`), conflicting values fail validation.
 
 ## Validation behavior

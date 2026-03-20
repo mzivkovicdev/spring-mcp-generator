@@ -7,10 +7,12 @@ import java.util.Objects;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.stereotype.Component;
 
 import ${basePackage}.config.ToolRegistration;
 
+@ConditionalOnMissingBean(ToolAuditHook.class)
 @Component
 public class LoggingToolAuditHook implements ToolAuditHook {
 

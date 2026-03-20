@@ -2,8 +2,10 @@ package ${basePackage}.governance;
 
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.stereotype.Component;
 
+@ConditionalOnMissingBean(ToolRateLimiter.class)
 @Component
 public class InMemoryToolRateLimiter implements ToolRateLimiter {
 
