@@ -6,7 +6,7 @@ Spring MCP Generator is a Java/Maven tool that turns existing API definitions or
 
 It supports three input flows: OpenAPI 3.x, Spring MVC `@RestController` scanning, and Spring `@Service` scanning. All flows map into one canonical model, then generate deterministic and readable code you can inspect and customize.
 
-Status: release-candidate baseline (`1.0.0`). OpenAPI remains the most mature generation path.
+Status: public `1.0.0` baseline. OpenAPI remains the most mature generation path.
 
 ## Compatibility
 
@@ -58,8 +58,10 @@ mvn clean test
 2. Generate from the provided example:
 
 ```bash
+RELEASE_VERSION=1.0.0
+
 mvn -pl spring-mcp-generator-maven-plugin -am \
-  dev.markozivkovic:spring-mcp-generator-maven-plugin:1.0.0:generate \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:${RELEASE_VERSION}:generate \
   -DspringMcp.inputSpec="$(pwd)/examples/minimal-order-api/openapi.yaml" \
   -DspringMcp.generatorConfig="$(pwd)/examples/minimal-order-api/mcp-generator.yaml" \
   -DspringMcp.outputDirectory="$(pwd)/target/generated-mcp-server"
@@ -97,6 +99,7 @@ Generated output is standard Spring Boot source code and resources, not opaque r
 ## Documentation map
 
 - [Getting started](docs/getting-started.md)
+- [Evaluation guide](docs/evaluation-guide.md)
 - [OpenAPI flow](docs/openapi-flow.md)
 - [Controller flow](docs/controller-flow.md)
 - [Service flow](docs/service-flow.md)
@@ -106,6 +109,12 @@ Generated output is standard Spring Boot source code and resources, not opaque r
 - [Releasing](docs/releasing.md)
 - [Architecture (for contributors)](docs/architecture.md)
 - [Roadmap](docs/roadmap.md)
+
+## Examples
+
+- `examples/minimal-order-api`: smallest OpenAPI flow to first success.
+- `examples/advanced-order-api`: richer OpenAPI flow with governance overrides.
+- `examples/controller-order-api`: Spring MVC controller scanning and generation.
 
 ## Current limitations
 

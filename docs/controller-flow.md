@@ -51,6 +51,10 @@ mvn -pl spring-mcp-generator-maven-plugin -am \
   -DspringMcp.outputDirectory="$(pwd)/target/generated-from-controllers"
 ```
 
+Repository example:
+
+- `examples/controller-order-api` shows a complete controller-source scan flow with governance overrides.
+
 ## Output artifacts
 
 - analysis report (default): `${project.build.directory}/controller-analysis.json`

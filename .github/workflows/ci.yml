@@ -59,3 +59,18 @@ jobs:
           test -f target/generated-advanced-mcp-server/src/main/resources/governance-manifest.json || { echo "Advanced example governance manifest is missing"; exit 1; }
           grep -q '"sourceType": "openapi"' target/generated-advanced-mcp-server/src/main/resources/governance-manifest.json || { echo "Advanced example manifest sourceType check failed"; exit 1; }
           grep -q '"toolCount": 4' target/generated-advanced-mcp-server/src/main/resources/governance-manifest.json || { echo "Advanced example manifest toolCount check failed"; exit 1; }
+
+      - name: Generate from controller example
+        run: |
+          mvn -B -pl spring-mcp-generator-maven-plugin -am \
+            dev.markozivkovic:spring-mcp-generator-maven-plugin:${PROJECT_VERSION}:generate-from-controllers \
+            -DspringMcp.controllerScanPath="${GITHUB_WORKSPACE}/examples/controller-order-api/src/main/java" \
+            -DspringMcp.controllerScanMode=source \
+            -DspringMcp.generatorConfig="${GITHUB_WORKSPACE}/examples/controller-order-api/mcp-generator.yaml" \
+            -DspringMcp.outputDirectory="${GITHUB_WORKSPACE}/target/generated-controller-order-mcp-server"
+
+      - name: Verify controller example manifest
+        run: |
+          test -f target/generated-controller-order-mcp-server/src/main/resources/governance-manifest.json || { echo "Controller example governance manifest is missing"; exit 1; }
+          grep -q '"sourceType": "controller"' target/generated-controller-order-mcp-server/src/main/resources/governance-manifest.json || { echo "Controller example manifest sourceType check failed"; exit 1; }
+          grep -q '"toolCount": 2' target/generated-controller-order-mcp-server/src/main/resources/governance-manifest.json || { echo "Controller example manifest toolCount check failed"; exit 1; }

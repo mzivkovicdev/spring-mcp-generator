@@ -1,6 +1,6 @@
 # Releasing
 
-Use this checklist when preparing a public release candidate or tagged public release.
+Use this checklist when preparing a tagged public release.
 
 ## Required before public release
 
@@ -8,7 +8,8 @@ A version should not be called a public release unless all of the following are 
 
 - CI is green on `main`.
 - `mvn -B clean verify` passes locally from a clean checkout.
-- The documented OpenAPI example flow generates and the generated project builds.
+- The documented OpenAPI examples generate; the minimal example generated project builds.
+- The documented controller example generates with expected manifest output.
 - README + docs reflect the real maturity/support state (no over-claims).
 - `CHANGELOG.md` includes accurate user-visible changes.
 
@@ -52,6 +53,13 @@ mvn -pl spring-mcp-generator-maven-plugin -am \
   -DspringMcp.inputSpec="$(pwd)/examples/advanced-order-api/openapi.yaml" \
   -DspringMcp.generatorConfig="$(pwd)/examples/advanced-order-api/mcp-generator.yaml" \
   -DspringMcp.outputDirectory="$(pwd)/target/generated-advanced-mcp-server"
+
+mvn -pl spring-mcp-generator-maven-plugin -am \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:${RELEASE_VERSION}:generate-from-controllers \
+  -DspringMcp.controllerScanPath="$(pwd)/examples/controller-order-api/src/main/java" \
+  -DspringMcp.controllerScanMode=source \
+  -DspringMcp.generatorConfig="$(pwd)/examples/controller-order-api/mcp-generator.yaml" \
+  -DspringMcp.outputDirectory="$(pwd)/target/generated-controller-order-mcp-server"
 ```
 
 ## 5) Final documentation pass
@@ -75,6 +83,7 @@ Keep release notes honest and practical:
 - Call out important limitations (for example controller/service subset boundaries).
 - Include at least one known limitation section.
 - Avoid promising integrations that are not implemented.
+- Start the body from [`.github/RELEASE_TEMPLATE.md`](../.github/RELEASE_TEMPLATE.md) and trim as needed.
 
 ## 8) Post-release follow-up
 
