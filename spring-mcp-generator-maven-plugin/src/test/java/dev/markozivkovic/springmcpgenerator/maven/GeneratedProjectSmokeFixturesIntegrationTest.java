@@ -2,6 +2,7 @@ package dev.markozivkovic.springmcpgenerator.maven;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.BufferedReader;
@@ -11,9 +12,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -147,6 +150,64 @@ class GeneratedProjectSmokeFixturesIntegrationTest {
         assertGeneratedProjectBuilds("service", output);
     }
 
+    @Test
+    void minimalOrderExampleGeneratesDeterministicProjectOutput() throws Exception {
+        Path repositoryRoot = resolveRepositoryRoot();
+        Path openApi = repositoryRoot.resolve("examples/minimal-order-api/openapi.yaml");
+        Path config = repositoryRoot.resolve("examples/minimal-order-api/mcp-generator.yaml");
+
+        assertTrue(Files.exists(openApi), "Missing OpenAPI example at " + openApi.toAbsolutePath());
+        assertTrue(Files.exists(config), "Missing generator config example at " + config.toAbsolutePath());
+        String configContent = Files.readString(config);
+        assertTrue(configContent.contains("maskFields: [customerId]"),
+                "Example config at " + config.toAbsolutePath()
+                        + " is expected to contain maskFields: [customerId].");
+
+        String basePackage = "dev.markozivkovic.generated.orders";
+        Path outputA = tempDir.resolve("generated-example-a");
+        Path outputB = tempDir.resolve("generated-example-b");
+
+        GeneratorExecutionRequest requestA = new GeneratorExecutionRequest(
+                openApi,
+                config,
+                outputA,
+                defaults(
+                        "generated-example",
+                        basePackage,
+                        "Generated Example MCP Server",
+                        "Generated from repository OpenAPI example"
+                )
+        );
+        GeneratorExecutionRequest requestB = new GeneratorExecutionRequest(
+                openApi,
+                config,
+                outputB,
+                defaults(
+                        "generated-example",
+                        basePackage,
+                        "Generated Example MCP Server",
+                        "Generated from repository OpenAPI example"
+                )
+        );
+
+        GeneratorExecutionEngine engine = new GeneratorExecutionEngine();
+        engine.generate(requestA);
+        engine.generate(requestB);
+
+        assertGeneratedProjectStructure(
+                "minimal-order-api",
+                outputA,
+                basePackage,
+                "OrderMcpServerApplication",
+                List.of("CreateOrderToolHandler", "GetOrderToolHandler")
+        );
+        String manifest = Files.readString(outputA.resolve("src/main/resources/governance-manifest.json"));
+        assertTrue(manifest.contains("\"sourceType\": \"openapi\""));
+        assertTrue(manifest.contains("\"toolCount\": 2"));
+
+        assertDirectoryContentEquals(outputA, outputB);
+    }
+
     private GeneratorProjectSpec defaults(
             String artifactId,
             String basePackage,
@@ -227,6 +288,45 @@ class GeneratedProjectSmokeFixturesIntegrationTest {
         return outputDirectory.resolve("src/main/java")
                 .resolve(basePackage.replace('.', '/'))
                 .resolve(relativeJavaPath);
+    }
+
+    private Path resolveRepositoryRoot() {
+        Path current = Path.of("").toAbsolutePath().normalize();
+        for (Path cursor = current; cursor != null; cursor = cursor.getParent()) {
+            if (Files.exists(cursor.resolve("examples/minimal-order-api/openapi.yaml"))
+                    && Files.exists(cursor.resolve("examples/minimal-order-api/mcp-generator.yaml"))
+                    && Files.exists(cursor.resolve("pom.xml"))) {
+                return cursor;
+            }
+        }
+        fail("Failed to resolve repository root from working directory: " + current);
+        return current;
+    }
+
+    private void assertDirectoryContentEquals(Path left, Path right) throws Exception {
+        List<Path> leftFiles = relativeFiles(left);
+        List<Path> rightFiles = relativeFiles(right);
+        assertEquals(leftFiles, rightFiles, "Generated file sets differ between deterministic runs.");
+
+        for (Path relativePath : leftFiles) {
+            Path leftFile = left.resolve(relativePath);
+            Path rightFile = right.resolve(relativePath);
+            assertEquals(
+                    Files.readString(leftFile),
+                    Files.readString(rightFile),
+                    "Generated file content differs for " + relativePath
+            );
+        }
+    }
+
+    private List<Path> relativeFiles(Path root) throws Exception {
+        try (Stream<Path> stream = Files.walk(root)) {
+            return stream
+                    .filter(Files::isRegularFile)
+                    .map(path -> root.relativize(path))
+                    .sorted(Comparator.naturalOrder())
+                    .toList();
+        }
     }
 
     private void assertGeneratedProjectBuilds(String fixtureName, Path projectDir) throws Exception {

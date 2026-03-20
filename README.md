@@ -1,10 +1,25 @@
 # Spring MCP Generator
 
+[![CI](https://github.com/mzivkovicdev/spring-mcp-generator/actions/workflows/ci.yml/badge.svg)](https://github.com/mzivkovicdev/spring-mcp-generator/actions/workflows/ci.yml)
+
 Spring MCP Generator is a Java/Maven tool that turns existing API definitions or Spring code into a generated Spring Boot MCP server project.
 
 It supports three input flows: OpenAPI 3.x, Spring MVC `@RestController` scanning, and Spring `@Service` scanning. All flows map into one canonical model, then generate deterministic and readable code you can inspect and customize.
 
 Status: release-candidate baseline (`1.0.0`). OpenAPI remains the most mature generation path.
+
+## Compatibility
+
+- Java 17
+- Maven 3.9+
+
+## Project status and maturity
+
+| Area | Current level | Notes |
+| --- | --- | --- |
+| Primary generation path | OpenAPI flow (mature) | Best path for first production evaluations. |
+| Supported subsets | Controller/service scanning (conservative) | Supported patterns are explicit; unsupported shapes fail clearly. |
+| Not built in | Enterprise IAM, distributed audit/rate-limit backends | Extension points are generated, but integrations are not bundled. |
 
 ## Why this project exists
 
@@ -85,6 +100,7 @@ Generated output is standard Spring Boot source code and resources, not opaque r
 - [Service flow](docs/service-flow.md)
 - [Configuration](docs/configuration.md)
 - [Regeneration](docs/regeneration.md)
+- [Releasing](docs/releasing.md)
 - [Architecture (for contributors)](docs/architecture.md)
 - [Roadmap](docs/roadmap.md)
 

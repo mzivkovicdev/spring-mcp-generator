@@ -11,6 +11,27 @@
     <name>Spring MCP Generator</name>
     <description>Maven-first generator and analysis tool for Spring Boot MCP servers from OpenAPI and Spring applications.</description>
     <url>https://github.com/mzivkovicdev/spring-mcp-generator</url>
+    <inceptionYear>2025</inceptionYear>
+
+    <developers>
+        <developer>
+            <id>mzivkovicdev</id>
+            <name>Marko Zivkovic</name>
+            <url>https://github.com/mzivkovicdev</url>
+        </developer>
+    </developers>
+
+    <scm>
+        <connection>scm:git:https://github.com/mzivkovicdev/spring-mcp-generator.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com:mzivkovicdev/spring-mcp-generator.git</developerConnection>
+        <url>https://github.com/mzivkovicdev/spring-mcp-generator</url>
+        <tag>HEAD</tag>
+    </scm>
+
+    <issueManagement>
+        <system>GitHub Issues</system>
+        <url>https://github.com/mzivkovicdev/spring-mcp-generator/issues</url>
+    </issueManagement>
 
     <licenses>
         <license>

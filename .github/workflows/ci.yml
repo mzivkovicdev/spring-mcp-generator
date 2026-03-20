@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Build and verify
+        run: mvn -B clean verify
+
+      - name: Resolve project version
+        run: echo "PROJECT_VERSION=$(mvn -q -DforceStdout help:evaluate -Dexpression=project.version)" >> "$GITHUB_ENV"
+
+      - name: Install plugin to local Maven repository
+        run: mvn -B -pl spring-mcp-generator-maven-plugin -am -DskipTests install
+
+      - name: Generate from documented OpenAPI example
+        run: |
+          mvn -B -pl spring-mcp-generator-maven-plugin -am \
+            dev.markozivkovic:spring-mcp-generator-maven-plugin:${PROJECT_VERSION}:generate \
+            -DspringMcp.inputSpec="${GITHUB_WORKSPACE}/examples/minimal-order-api/openapi.yaml" \
+            -DspringMcp.generatorConfig="${GITHUB_WORKSPACE}/examples/minimal-order-api/mcp-generator.yaml" \
+            -DspringMcp.outputDirectory="${GITHUB_WORKSPACE}/target/generated-mcp-server"
+
+      - name: Verify generated project files exist
+        run: |
+          test -f target/generated-mcp-server/pom.xml || { echo "Generated project pom.xml is missing"; exit 1; }
+          test -f target/generated-mcp-server/src/main/resources/governance-manifest.json || { echo "Generated governance manifest is missing"; exit 1; }
+
+      - name: Build generated project
+        run: mvn -B -q -DskipTests package -f target/generated-mcp-server/pom.xml

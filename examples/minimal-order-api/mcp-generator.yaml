@@ -20,7 +20,7 @@ mcp:
         authenticated: true
       audit:
         enabled: true
-        maskFields: [creditCardNumber]
+        maskFields: [customerId]
       rateLimit:
         requestsPerMinute: 30
     - operationId: getOrder
