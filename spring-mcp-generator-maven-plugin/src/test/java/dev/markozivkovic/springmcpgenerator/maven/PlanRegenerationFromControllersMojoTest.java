@@ -54,7 +54,7 @@ class PlanRegenerationFromControllersMojoTest {
         setField(mojo, "projectBuildDirectory", tempDir.resolve("target").toFile());
         setField(mojo, "generatedGroupId", "dev.markozivkovic");
         setField(mojo, "generatedArtifactId", "controller-plan-server");
-        setField(mojo, "generatedVersion", "0.1.0-SNAPSHOT");
+        setField(mojo, "generatedVersion", "1.0.0");
         setField(mojo, "generatedBasePackage", "dev.markozivkovic.generated.controllerplan");
         setField(mojo, "generatedProjectName", "Controller Plan Server");
         setField(mojo, "generatedDescription", "Controller plan goal test");

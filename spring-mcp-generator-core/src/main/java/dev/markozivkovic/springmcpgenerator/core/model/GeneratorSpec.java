@@ -5,7 +5,12 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Canonical spec used as input for code generation.
+ * Fully resolved canonical specification consumed by planning and generation.
+ *
+ * <p>This type is the hand-off between input readers and output generators.
+ * All defaults and overrides are expected to be applied before an instance is created.</p>
+ *
+ * <p>Stable canonical model API.</p>
  */
 public record GeneratorSpec(
         GeneratorProjectSpec projectSpec,

@@ -13,6 +13,9 @@ import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationE
 @Mojo(name = "generate")
 public class GenerateMojo extends AbstractGeneratorMojo {
 
+    /**
+     * Generates/updates output project files from OpenAPI input.
+     */
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         try {

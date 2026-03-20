@@ -20,7 +20,7 @@ class FreemarkerTemplateRendererTest {
         model.put("project", new GeneratorProjectSpec(
                 "dev.markozivkovic",
                 "order-mcp-server",
-                "0.1.0-SNAPSHOT",
+                "1.0.0",
                 "dev.markozivkovic.generated.orders",
                 "Order MCP Server",
                 "Generated MCP server"

@@ -56,11 +56,25 @@ public class ServiceMethodScanner {
     private static final Pattern TOOL_NAME_PATTERN = Pattern.compile("^[a-z][a-z0-9_]*$");
     private static final String VIRTUAL_HTTP_METHOD = "POST";
 
+    /**
+     * Scans Java source input and returns only exposed supported service tools.
+     *
+     * <p>Fails fast when unsupported exposed patterns are discovered.</p>
+     *
+     * @param sourceDirectory root source directory to scan
+     * @return deterministic list of supported canonical tools
+     */
     public List<ToolDefinition> scanSourceDirectory(Path sourceDirectory) {
         ServiceScanReport report = analyzeSourceDirectory(sourceDirectory);
         return failIfUnsupportedOrEmpty(report);
     }
 
+    /**
+     * Analyzes Java source input and returns full exposed/not-exposed/unsupported diagnostics.
+     *
+     * @param sourceDirectory root source directory to scan
+     * @return service analysis report
+     */
     public ServiceScanReport analyzeSourceDirectory(Path sourceDirectory) {
         validateDirectory(sourceDirectory, "Service source directory");
 
@@ -84,11 +98,25 @@ public class ServiceMethodScanner {
         }
     }
 
+    /**
+     * Scans compiled class input and returns only exposed supported service tools.
+     *
+     * <p>Fails fast when unsupported exposed patterns are discovered.</p>
+     *
+     * @param classesDirectory compiled classes root directory
+     * @return deterministic list of supported canonical tools
+     */
     public List<ToolDefinition> scanCompiledClasses(Path classesDirectory) {
         ServiceScanReport report = analyzeCompiledClasses(classesDirectory);
         return failIfUnsupportedOrEmpty(report);
     }
 
+    /**
+     * Analyzes compiled class input and returns full exposed/not-exposed/unsupported diagnostics.
+     *
+     * @param classesDirectory compiled classes root directory
+     * @return service analysis report
+     */
     public ServiceScanReport analyzeCompiledClasses(Path classesDirectory) {
         validateDirectory(classesDirectory, "Service compiled classes directory");
 
@@ -104,11 +132,23 @@ public class ServiceMethodScanner {
         return analyzeServiceClasses(classes);
     }
 
+    /**
+     * Scans in-memory candidate classes and returns only exposed supported tools.
+     *
+     * @param candidateClasses candidate classes that may contain {@code @Service} methods
+     * @return deterministic list of supported canonical tools
+     */
     public List<ToolDefinition> scanServiceClasses(List<Class<?>> candidateClasses) {
         ServiceScanReport report = analyzeServiceClasses(candidateClasses);
         return failIfUnsupportedOrEmpty(report);
     }
 
+    /**
+     * Analyzes in-memory candidate classes and returns per-method support diagnostics.
+     *
+     * @param candidateClasses candidate classes that may contain {@code @Service} methods
+     * @return analysis report containing supported tools and unsupported reasons
+     */
     public ServiceScanReport analyzeServiceClasses(List<Class<?>> candidateClasses) {
         Objects.requireNonNull(candidateClasses, "candidateClasses must not be null");
 
@@ -1331,6 +1371,9 @@ public class ServiceMethodScanner {
         }
     }
 
+    /**
+     * One analyzed service method, including exposure status and diagnostics.
+     */
     public record ServiceMethodAnalysis(
             String serviceClass,
             String methodSignature,
@@ -1343,21 +1386,33 @@ public class ServiceMethodScanner {
             List<SchemaField> inputFields,
             OutputSchema outputSchema
     ) {
+        /**
+         * Returns {@code true} when the method is not marked as unsupported.
+         */
         public boolean supported() {
             return status != MethodStatus.UNSUPPORTED;
         }
 
+        /**
+         * Returns {@code true} when the method is exposed as an MCP tool.
+         */
         public boolean exposed() {
             return status == MethodStatus.EXPOSED;
         }
     }
 
+    /**
+     * Service method classification used by analysis and generation filtering.
+     */
     public enum MethodStatus {
         EXPOSED,
         NOT_EXPOSED,
         UNSUPPORTED
     }
 
+    /**
+     * Deterministic service scan result containing diagnostics and exposed tools.
+     */
     public record ServiceScanReport(
             List<ServiceMethodAnalysis> methods,
             List<ToolDefinition> supportedTools

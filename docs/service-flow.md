@@ -38,7 +38,7 @@ Analyze first:
 
 ```bash
 mvn -pl spring-mcp-generator-maven-plugin -am \
-  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:analyze-services \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:1.0.0:analyze-services \
   -DspringMcp.serviceScanMode=auto \
   -DspringMcp.failOnUnsupported=false
 ```
@@ -47,7 +47,7 @@ Generate:
 
 ```bash
 mvn -pl spring-mcp-generator-maven-plugin -am \
-  dev.markozivkovic:spring-mcp-generator-maven-plugin:0.1.0-SNAPSHOT:generate-from-services \
+  dev.markozivkovic:spring-mcp-generator-maven-plugin:1.0.0:generate-from-services \
   -DspringMcp.serviceScanMode=auto \
   -DspringMcp.failOnUnsupported=true \
   -DspringMcp.outputDirectory="$(pwd)/target/generated-from-services"

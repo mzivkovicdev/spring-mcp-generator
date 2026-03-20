@@ -52,14 +52,28 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
 
     private final GeneratorConfigParser configParser;
 
+    /**
+     * Creates a reader with the default {@link GeneratorConfigParser}.
+     */
     public OpenApiCanonicalModelReader() {
         this(new GeneratorConfigParser());
     }
 
+    /**
+     * Creates a reader with an explicit config parser.
+     *
+     * @param configParser parser used for {@code mcp-generator.yaml}
+     */
     public OpenApiCanonicalModelReader(GeneratorConfigParser configParser) {
         this.configParser = Objects.requireNonNull(configParser, "configParser must not be null");
     }
 
+    /**
+     * Reads an OpenAPI 3.x document and maps it into effective canonical generation state.
+     *
+     * <p>Fails fast for missing files, unsupported OpenAPI shapes, invalid overrides,
+     * duplicate operation identities, and unsupported schema/runtime mappings.</p>
+     */
     @Override
     public GeneratorSpec read(Path primaryInput, Path optionalConfig, GeneratorProjectSpec defaults) {
         if (primaryInput == null || !Files.exists(primaryInput)) {

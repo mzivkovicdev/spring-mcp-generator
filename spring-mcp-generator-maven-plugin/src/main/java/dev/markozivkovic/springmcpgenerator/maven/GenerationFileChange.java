@@ -3,7 +3,12 @@ package dev.markozivkovic.springmcpgenerator.maven;
 import java.util.Objects;
 
 /**
- * One generated file and its regeneration status.
+ * One generated file and its regeneration state.
+ *
+ * @param relativePath path relative to generation root
+ * @param status incremental status for this file
+ * @param ownership merge-safe ownership classification
+ * @param detail additional diagnostic detail for logs/reporting
  */
 public record GenerationFileChange(
         String relativePath,

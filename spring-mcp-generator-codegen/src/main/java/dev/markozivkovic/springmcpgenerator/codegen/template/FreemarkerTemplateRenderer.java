@@ -11,15 +11,25 @@ import freemarker.template.TemplateExceptionHandler;
 
 /**
  * FreeMarker-based renderer used for all generated text files.
+ *
+ * <p>Internal default implementation of the {@link TemplateRenderer} SPI.</p>
  */
 public class FreemarkerTemplateRenderer implements TemplateRenderer {
 
     private final Configuration configuration;
 
+    /**
+     * Creates a renderer with the project's default FreeMarker configuration.
+     */
     public FreemarkerTemplateRenderer() {
         this(defaultConfiguration());
     }
 
+    /**
+     * Creates a renderer with an explicit FreeMarker configuration.
+     *
+     * @param configuration preconfigured FreeMarker settings/template loader
+     */
     public FreemarkerTemplateRenderer(final Configuration configuration) {
         this.configuration = configuration;
     }

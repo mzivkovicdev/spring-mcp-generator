@@ -4,7 +4,12 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Canonical MCP tool definition derived from one API operation.
+ * Effective canonical definition of one generated MCP tool.
+ *
+ * <p>Each instance is expected to represent post-override state and is used for
+ * code generation, runtime governance metadata, and governance manifest export.</p>
+ *
+ * <p>Stable canonical model API.</p>
  */
 public record ToolDefinition(
         String operationId,
@@ -98,15 +103,6 @@ public record ToolDefinition(
         return governanceMetadata.securityPolicy().authRequired();
     }
 
-    /**
-     * Ensures that the given value is not null or blank by throwing an IllegalArgumentException if either condition is true.
-     * The given field name is used in the exception message.
-     *
-     * @param value the value to be checked
-     * @param field the field name used in the exception message
-     * @return the trimmed value if it is not null or blank
-     * @throws IllegalArgumentException if the value is null or blank
-     */
     private static String requireNonBlank(String value, String field) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(field + " must not be blank");

@@ -36,14 +36,25 @@ public class SpringMvcCanonicalModelReader implements CanonicalModelReader {
     private final String scanMode;
     private final boolean failOnUnsupported;
 
+    /**
+     * Creates a reader with default scanner/config parser and strict unsupported handling.
+     */
     public SpringMvcCanonicalModelReader() {
         this(new SpringControllerScanner(), new GeneratorConfigParser(), MODE_AUTO, true);
     }
 
+    /**
+     * Creates a reader with a custom scanner and default strict behavior.
+     *
+     * @param scanner scanner implementation used for analysis
+     */
     public SpringMvcCanonicalModelReader(SpringControllerScanner scanner) {
         this(scanner, new GeneratorConfigParser(), MODE_AUTO, true);
     }
 
+    /**
+     * Creates a reader with configurable scan mode and unsupported handling.
+     */
     public SpringMvcCanonicalModelReader(
             SpringControllerScanner scanner,
             String scanMode,
@@ -52,6 +63,9 @@ public class SpringMvcCanonicalModelReader implements CanonicalModelReader {
         this(scanner, new GeneratorConfigParser(), scanMode, failOnUnsupported);
     }
 
+    /**
+     * Creates a reader with fully explicit dependencies and behavior.
+     */
     public SpringMvcCanonicalModelReader(
             SpringControllerScanner scanner,
             GeneratorConfigParser configParser,
@@ -64,6 +78,12 @@ public class SpringMvcCanonicalModelReader implements CanonicalModelReader {
         this.failOnUnsupported = failOnUnsupported;
     }
 
+    /**
+     * Reads Spring MVC controller input into effective canonical generation state.
+     *
+     * <p>The reader validates scan input, merges project overrides, validates override selectors,
+     * and returns only effective supported tools.</p>
+     */
     @Override
     public GeneratorSpec read(Path primaryInput, Path optionalConfig, GeneratorProjectSpec defaults) {
         if (primaryInput == null || !Files.exists(primaryInput)) {

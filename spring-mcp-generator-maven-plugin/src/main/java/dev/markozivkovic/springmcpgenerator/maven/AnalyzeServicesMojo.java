@@ -19,24 +19,45 @@ public class AnalyzeServicesMojo extends AbstractGeneratorMojo {
 
     private final ServiceScanInputResolver scanInputResolver = new ServiceScanInputResolver();
 
+    /**
+     * Optional explicit path for service scanning.
+     */
     @Parameter(property = "springMcp.serviceScanPath")
     private File serviceScanPath;
 
+    /**
+     * Service scan mode: {@code auto}, {@code source}, or {@code compiled}.
+     */
     @Parameter(property = "springMcp.serviceScanMode", defaultValue = "auto")
     private String serviceScanMode;
 
+    /**
+     * Whether to persist analysis report output.
+     */
     @Parameter(property = "springMcp.writeServiceAnalysis", defaultValue = "true")
     private boolean writeServiceAnalysis;
 
+    /**
+     * Output file for deterministic service analysis report.
+     */
     @Parameter(property = "springMcp.serviceAnalysisOutputFile", defaultValue = "${project.build.directory}/service-analysis.json")
     private File serviceAnalysisOutputFile;
 
+    /**
+     * Export format for service analysis report.
+     */
     @Parameter(property = "springMcp.serviceAnalysisExportFormat", defaultValue = "json")
     private String serviceAnalysisExportFormat;
 
+    /**
+     * Whether unsupported service patterns fail the goal.
+     */
     @Parameter(property = "springMcp.failOnUnsupported", defaultValue = "true")
     private boolean failOnUnsupported;
 
+    /**
+     * Executes service analysis, optional report export, and strict unsupported checks.
+     */
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         try {

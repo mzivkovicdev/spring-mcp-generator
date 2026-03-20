@@ -85,7 +85,7 @@ class OpenApiCompositionGenerationPlanTest {
                 new GeneratorProjectSpec(
                         "dev.markozivkovic",
                         "allof-plan-server",
-                        "0.1.0-SNAPSHOT",
+                        "1.0.0",
                         "dev.markozivkovic.generated.allof",
                         "AllOf Plan Server",
                         "Generated for composition planning tests"

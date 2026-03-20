@@ -24,15 +24,27 @@ public class PlanRegenerationFromServicesMojo extends AbstractGeneratorMojo {
 
     private final ServiceScanInputResolver scanInputResolver = new ServiceScanInputResolver();
 
+    /**
+     * Optional explicit path for service scanning.
+     */
     @Parameter(property = "springMcp.serviceScanPath")
     private File serviceScanPath;
 
+    /**
+     * Service scan mode: {@code auto}, {@code source}, or {@code compiled}.
+     */
     @Parameter(property = "springMcp.serviceScanMode", defaultValue = "auto")
     private String serviceScanMode;
 
+    /**
+     * Whether unsupported service patterns fail planning.
+     */
     @Parameter(property = "springMcp.failOnUnsupported", defaultValue = "true")
     private boolean failOnUnsupported;
 
+    /**
+     * Builds a service-driven regeneration plan without writing files.
+     */
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         try {
@@ -132,4 +144,3 @@ public class PlanRegenerationFromServicesMojo extends AbstractGeneratorMojo {
         };
     }
 }
-

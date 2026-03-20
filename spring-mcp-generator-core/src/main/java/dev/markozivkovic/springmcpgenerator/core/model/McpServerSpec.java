@@ -4,7 +4,12 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Server-level MCP metadata and generated tool definitions.
+ * Server-level MCP metadata plus effective tool inventory.
+ *
+ * <p>Readers populate this from source input and overrides; generators treat it as
+ * authoritative runtime and manifest metadata.</p>
+ *
+ * <p>Stable canonical model API.</p>
  */
 public record McpServerSpec(String name, String version, List<ToolDefinition> tools) {
 

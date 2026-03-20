@@ -127,7 +127,7 @@ class GeneratorExecutionEngineIntegrationTest {
                 new GeneratorProjectSpec(
                         "dev.markozivkovic",
                         "generated-mcp-server",
-                        "0.1.0-SNAPSHOT",
+                        "1.0.0",
                         "dev.markozivkovic.generated",
                         "Generated MCP Server",
                         "Generated server"
@@ -249,7 +249,7 @@ class GeneratorExecutionEngineIntegrationTest {
                 new GeneratorProjectSpec(
                         "dev.markozivkovic",
                         "controller-mcp-server",
-                        "0.1.0-SNAPSHOT",
+                        "1.0.0",
                         "dev.markozivkovic.generated.controllers",
                         "Controller MCP Server",
                         "Generated from Spring MVC controllers"
@@ -351,7 +351,7 @@ class GeneratorExecutionEngineIntegrationTest {
                 new GeneratorProjectSpec(
                         "dev.markozivkovic",
                         "service-mcp-server",
-                        "0.1.0-SNAPSHOT",
+                        "1.0.0",
                         "dev.markozivkovic.generated.services",
                         "Service MCP Server",
                         "Generated from Spring service methods"
@@ -502,7 +502,7 @@ class GeneratorExecutionEngineIntegrationTest {
                 new GeneratorProjectSpec(
                         "dev.markozivkovic",
                         "crud-mcp-server",
-                        "0.1.0-SNAPSHOT",
+                        "1.0.0",
                         "dev.markozivkovic.generated.crud",
                         "CRUD MCP Server",
                         "Generated from CRUD OpenAPI"
@@ -561,7 +561,7 @@ class GeneratorExecutionEngineIntegrationTest {
                 new GeneratorProjectSpec(
                         "dev.markozivkovic",
                         "multifile-user-mcp-server",
-                        "0.1.0-SNAPSHOT",
+                        "1.0.0",
                         "dev.markozivkovic.generated.multifile",
                         "Multifile User MCP Server",
                         "Generated from local multifile OpenAPI"
@@ -636,7 +636,7 @@ class GeneratorExecutionEngineIntegrationTest {
                 new GeneratorProjectSpec(
                         "dev.markozivkovic",
                         "query-params-mcp-server",
-                        "0.1.0-SNAPSHOT",
+                        "1.0.0",
                         "dev.markozivkovic.generated.queryparams",
                         "Query Params MCP Server",
                         "Generated from OpenAPI inline query parameters"
@@ -676,7 +676,7 @@ class GeneratorExecutionEngineIntegrationTest {
                 new GeneratorProjectSpec(
                         "dev.markozivkovic",
                         "nested-product-mcp-server",
-                        "0.1.0-SNAPSHOT",
+                        "1.0.0",
                         "dev.markozivkovic.generated.nestedproduct",
                         "Nested Product MCP Server",
                         "Generated from OpenAPI with nested request body refs"
@@ -759,7 +759,7 @@ class GeneratorExecutionEngineIntegrationTest {
                 new GeneratorProjectSpec(
                         "dev.markozivkovic",
                         "bulk-events-mcp-server",
-                        "0.1.0-SNAPSHOT",
+                        "1.0.0",
                         "dev.markozivkovic.generated.bulkevents",
                         "Bulk Events MCP Server",
                         "Generated from OpenAPI with top-level array request body"

@@ -23,15 +23,27 @@ public class PlanRegenerationFromControllersMojo extends AbstractGeneratorMojo {
 
     private final ControllerScanInputResolver scanInputResolver = new ControllerScanInputResolver();
 
+    /**
+     * Optional explicit path for controller scanning.
+     */
     @Parameter(property = "springMcp.controllerScanPath")
     private File controllerScanPath;
 
+    /**
+     * Controller scan mode: {@code auto}, {@code source}, or {@code compiled}.
+     */
     @Parameter(property = "springMcp.controllerScanMode", defaultValue = "auto")
     private String controllerScanMode;
 
+    /**
+     * Whether unsupported controller patterns fail planning.
+     */
     @Parameter(property = "springMcp.failOnUnsupported", defaultValue = "true")
     private boolean failOnUnsupported;
 
+    /**
+     * Builds a controller-driven regeneration plan without writing files.
+     */
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         try {
@@ -130,4 +142,3 @@ public class PlanRegenerationFromControllersMojo extends AbstractGeneratorMojo {
         };
     }
 }
-

@@ -62,7 +62,7 @@ class DryRunMojoTest {
         setField(mojo, "projectBuildDirectory", tempDir.resolve("target").toFile());
         setField(mojo, "generatedGroupId", "dev.markozivkovic");
         setField(mojo, "generatedArtifactId", "generated-mcp-server");
-        setField(mojo, "generatedVersion", "0.1.0-SNAPSHOT");
+        setField(mojo, "generatedVersion", "1.0.0");
         setField(mojo, "generatedBasePackage", "dev.markozivkovic.generated");
         setField(mojo, "generatedProjectName", "Generated MCP Server");
         setField(mojo, "generatedDescription", "Generated Spring Boot MCP server");

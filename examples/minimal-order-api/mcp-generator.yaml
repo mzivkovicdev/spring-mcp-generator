@@ -1,7 +1,7 @@
 generator:
   groupId: dev.markozivkovic
   artifactId: order-mcp-server
-  version: 0.1.0-SNAPSHOT
+  version: 1.0.0
   basePackage: dev.markozivkovic.generated.orders
   projectName: Order MCP Server
   description: Generated MCP server for order operations
@@ -9,7 +9,7 @@ generator:
 mcp:
   server:
     name: order-mcp-server
-    version: 0.1.0
+    version: 1.0.0
   tools:
     - operationId: createOrder
       enabled: true

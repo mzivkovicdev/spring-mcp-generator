@@ -25,9 +25,12 @@ import dev.markozivkovic.springmcpgenerator.core.model.SchemaField;
 import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
 import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
 /**
- * Deterministic Spring Boot code generator for the first MCP server skeleton.
+ * Deterministic Spring Boot MCP project generator based on the canonical model.
  *
- * Generated text files are rendered with FreeMarker templates by default.
+ * <p>The generator plans readable source/resource files first and can then write them to disk.
+ * It validates unsupported runtime mapping combinations early so plugin goals fail fast.</p>
+ *
+ * <p>Public generation API.</p>
  */
 public class SpringBootMcpProjectGenerator implements ProjectGenerator {
 
@@ -41,24 +44,28 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
 
     private final TemplateRenderer templateRenderer;
 
+    /**
+     * Creates a generator using the default FreeMarker-based template renderer.
+     */
     public SpringBootMcpProjectGenerator() {
         this(new FreemarkerTemplateRenderer());
     }
 
+    /**
+     * Creates a generator with an explicit template renderer.
+     *
+     * @param templateRenderer renderer used for all text-based output templates
+     */
     public SpringBootMcpProjectGenerator(final TemplateRenderer templateRenderer) {
         this.templateRenderer = templateRenderer;
     }
     
     /**
-     * Plans the generation of the first MCP server skeleton based on the given generator specification.
+     * Builds a deterministic in-memory file plan for one canonical spec.
      *
-     * The generated project will contain a Spring Boot application class, a Maven POM file, a README file,
-     * and the necessary configuration, governance, and tool handler classes.
-     *
-     * The generated project files are organized in a standard Spring Boot project structure.
-     *
-     * @param spec the generator specification containing the project, server, and tool definitions
-     * @return a list of files to be generated as part of the MCP server project skeleton
+     * @param spec canonical generation input after mapping and overrides
+     * @return sorted list of generated files ready for preview/regeneration/write
+     * @throws GeneratorValidationException when canonical input requests unsupported runtime mapping
      */
     @Override
     public List<GenerationFile> plan(final GeneratorSpec spec) {
@@ -195,11 +202,11 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
     }
 
     /**
-     * Writes the planned generation files to disk.
+     * Writes planned files for the provided spec into the target output directory.
      *
-     * @param spec            the specification of the generation
-     * @param outputDirectory the directory where the files will be written
-     * @throws GeneratorValidationException if any file cannot be written
+     * @param spec canonical generation input after mapping and overrides
+     * @param outputDirectory target project directory
+     * @throws GeneratorValidationException when writing any generated file fails
      */
     @Override
     public void generate(final GeneratorSpec spec, final Path outputDirectory) {
@@ -583,6 +590,11 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
         return new ClientHeaderTemplateModel(inputName, headerName, field.required());
     }
 
+    /**
+     * Template model for one generated tool and its governance/runtime metadata.
+     *
+     * <p>Internal generator detail; not a stable external API contract.</p>
+     */
     public record ToolTemplateModel(
             String className,
             String toolName,
@@ -610,6 +622,11 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
     ) {
     }
 
+    /**
+     * Template model for one governance manifest entry.
+     *
+     * <p>Internal generator detail; not a stable external API contract.</p>
+     */
     public record GovernanceManifestToolModel(
             String operationId,
             String toolName,
@@ -631,6 +648,11 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
     ) {
     }
 
+    /**
+     * Template model for one tool input field.
+     *
+     * <p>Internal generator detail; not a stable external API contract.</p>
+     */
     public record InputFieldTemplateModel(
             String name,
             String type,
@@ -641,6 +663,11 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
     ) {
     }
 
+    /**
+     * Template model for one tool output field.
+     *
+     * <p>Internal generator detail; not a stable external API contract.</p>
+     */
     public record OutputFieldTemplateModel(
             String name,
             String type,
@@ -651,12 +678,21 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
     ) {
     }
 
+    /**
+     * Template model for one delegated client path/query parameter.
+     */
     public record ClientParameterTemplateModel(String inputName, String parameterName, boolean required) {
     }
 
+    /**
+     * Template model for one delegated client header parameter.
+     */
     public record ClientHeaderTemplateModel(String inputName, String headerName, boolean required) {
     }
 
+    /**
+     * Template model for delegated request-body shaping.
+     */
     public record ClientBodyFieldTemplateModel(
             String inputName,
             boolean required,

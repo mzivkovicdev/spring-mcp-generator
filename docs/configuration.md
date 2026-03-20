@@ -36,7 +36,7 @@ Maven properties:
 
 - `springMcp.groupId` (default `dev.markozivkovic`)
 - `springMcp.artifactId` (default `generated-mcp-server`)
-- `springMcp.version` (default `0.1.0-SNAPSHOT`)
+- `springMcp.version` (default `1.0.0`)
 - `springMcp.basePackage` (default `dev.markozivkovic.generated`)
 - `springMcp.projectName` (default `Generated MCP Server`)
 - `springMcp.description` (default `Generated Spring Boot MCP server`)
@@ -47,7 +47,7 @@ YAML equivalent:
 generator:
   groupId: dev.markozivkovic
   artifactId: order-mcp-server
-  version: 0.1.0-SNAPSHOT
+  version: 1.0.0
   basePackage: dev.markozivkovic.generated.orders
   projectName: Order MCP Server
   description: Generated MCP server for order operations

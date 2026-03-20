@@ -18,12 +18,24 @@ import dev.markozivkovic.springmcpgenerator.core.model.ToolDefinition;
 import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
 
 /**
- * Shared deterministic override behavior across different input readers.
+ * Applies deterministic tool selection/defaults/overrides to canonical tools.
+ *
+ * <p>This component is shared by OpenAPI, controller, and service readers so
+ * override semantics remain identical across input flows.</p>
+ *
+ * <p>Public API used by canonical readers.</p>
  */
 public final class ToolOverrideApplier {
 
     private static final Pattern TOOL_NAME_PATTERN = Pattern.compile("^[a-z][a-z0-9_]*$");
 
+    /**
+     * Validates operationId selectors against discovered operation identities.
+     *
+     * @param knownOperationIds operationIds discovered by the active reader
+     * @param overrides parsed user overrides
+     * @throws GeneratorValidationException when include/exclude or override selectors reference unknown operationIds
+     */
     public void validateOperationSelectors(Set<String> knownOperationIds, GeneratorOverrides overrides) {
         for (String overrideOperationId : overrides.toolOverridesByOperationId().keySet()) {
             if (!knownOperationIds.contains(overrideOperationId)) {
@@ -44,10 +56,21 @@ public final class ToolOverrideApplier {
         }
     }
 
+    /**
+     * Validates override references when only operationId selectors are relevant.
+     */
     public void validateOverrideReferences(Set<String> knownOperationIds, GeneratorOverrides overrides) {
         validateOverrideReferences(knownOperationIds, Set.of(), overrides);
     }
 
+    /**
+     * Validates operationId and toolName selectors against discovered tool identities.
+     *
+     * @param knownOperationIds operationIds discovered by the active reader
+     * @param knownToolNames tool names discovered by the active reader
+     * @param overrides parsed user overrides
+     * @throws GeneratorValidationException when any selector references unknown operations/tools
+     */
     public void validateOverrideReferences(
             Set<String> knownOperationIds,
             Set<String> knownToolNames,
@@ -73,6 +96,17 @@ public final class ToolOverrideApplier {
         }
     }
 
+    /**
+     * Applies defaults, include/exclude selection, and per-tool overrides.
+     *
+     * <p>The result is filtered to enabled tools only, sorted deterministically by tool name,
+     * and validated for duplicate effective names and invalid audit mask references.</p>
+     *
+     * @param baseTools discovered canonical tools before override application
+     * @param overrides parsed user overrides
+     * @return immutable list of effective tools ready for generation
+     * @throws GeneratorValidationException when resulting configuration is invalid
+     */
     public List<ToolDefinition> apply(List<ToolDefinition> baseTools, GeneratorOverrides overrides) {
         Set<String> knownOperationIds = baseTools.stream()
                 .map(ToolDefinition::operationId)
