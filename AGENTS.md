@@ -95,10 +95,13 @@ The project currently includes or actively supports work in these areas:
 - override/config DSL
 - runtime governance/security enforcement hooks or behavior
 - model/schema export from analysis
+- generated governance/export artifacts where implemented
 - generated-project smoke-test fixtures
 - incremental regeneration / diff-aware generation
+- dedicated regeneration planning/diff workflows where implemented
 - merge-safe generation
 - multi-module Maven support
+- incremental OpenAPI and Spring-native compatibility expansion
 
 This means the project is no longer only a “future-ready OpenAPI v1 skeleton”.
 It is a broader Spring MCP generation tool with multiple analysis and generation paths.
@@ -119,7 +122,7 @@ Expected goals include at least:
 - `analyze-services`
 - `generate-from-services`
 
-If additional goals or goal variants exist in the repository, keep them coherent with this Maven-first UX.
+If dedicated diff/planning goals or additional goal variants exist in the repository, keep them coherent with this Maven-first UX.
 
 When working on plugin tasks:
 
@@ -142,6 +145,7 @@ Implement and improve these capabilities:
 - generate Spring Boot MCP server output
 - support analysis-first workflows for existing Spring applications
 - support governance/security metadata through the model and generated output
+- support generated/exported governance/runtime inventory artifacts where implemented
 - support safe regeneration workflows
 - support practical multi-module Maven usage
 - keep generated output human-readable and easy to inspect
@@ -295,6 +299,7 @@ For the generator generally, output may include at least:
 - configuration/resources files
 - supporting metadata/runtime classes where needed
 - generated README or similar project guidance where applicable
+- structured export/manifest artifacts where implemented
 
 ---
 
@@ -324,6 +329,7 @@ When implementing governance/security features:
 - keep metadata consistent through the canonical model
 - keep override/config behavior deterministic
 - keep generated enforcement readable and inspectable
+- keep runtime integration hooks and export artifacts aligned with effective tool state where implemented
 - do not claim runtime enforcement for behavior that is not actually implemented
 - prefer explicit hook points and practical enforcement over fake enterprise complexity
 
