@@ -12,6 +12,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import dev.markozivkovic.springmcpgenerator.core.config.GeneratorConfigParser;
 import dev.markozivkovic.springmcpgenerator.core.config.GeneratorOverrides;
 import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationException;
 
