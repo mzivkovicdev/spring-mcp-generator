@@ -33,6 +33,7 @@ class GenerateMojoMultiModuleTest {
         assertTrue(Files.exists(generatedRoot.resolve("pom.xml")));
         assertTrue(Files.exists(generatedRoot.resolve("README.md")));
         assertTrue(Files.exists(generatedRoot.resolve("src/main/resources/application.yml")));
+        assertTrue(Files.exists(generatedRoot.resolve("src/main/resources/governance-manifest.json")));
     }
 
     @Test
@@ -91,6 +92,7 @@ class GenerateMojoMultiModuleTest {
         Path generatedRoot = project.resolve("target/generated-mcp-server");
         assertTrue(Files.exists(generatedRoot.resolve("pom.xml")));
         assertTrue(Files.exists(generatedRoot.resolve("README.md")));
+        assertTrue(Files.exists(generatedRoot.resolve("src/main/resources/governance-manifest.json")));
     }
 
     private GenerateMojo configuredMojo(

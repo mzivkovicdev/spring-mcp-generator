@@ -74,6 +74,7 @@ class GenerateFromControllersMojoTest {
         assertTrue(Files.exists(output.resolve("pom.xml")));
         assertTrue(Files.exists(output.resolve("README.md")));
         assertTrue(Files.exists(output.resolve("src/main/resources/application.yml")));
+        assertTrue(Files.exists(output.resolve("src/main/resources/governance-manifest.json")));
         assertTrue(Files.exists(output.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/client/UpstreamApiClient.java")));
         assertTrue(Files.exists(output.resolve(

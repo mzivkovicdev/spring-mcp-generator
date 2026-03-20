@@ -84,6 +84,7 @@ Governance metadata is preserved across input modes and propagated to generated 
 
 Current generated governance runtime is practical and inspectable, not a full enterprise policy engine.
 Default authorizer/rate-limit/audit beans are generated with conditional wiring so Spring applications can replace them with project-specific implementations cleanly.
+Generated projects also include a deterministic governance manifest (`src/main/resources/governance-manifest.json`) derived from effective post-override canonical tool definitions.
 
 ## Regeneration and multi-module behavior
 

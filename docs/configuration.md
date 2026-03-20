@@ -202,6 +202,17 @@ Default generated governance beans are safe to replace in Spring:
 
 This enables project-specific distributed/enterprise integrations by providing custom beans, while the generated defaults remain deterministic and local.
 
+Generated governance manifest:
+- path: `src/main/resources/governance-manifest.json`
+- schema: `governance-manifest-v1`
+- source: effective post-override canonical tool set used for generation
+- per-tool fields include:
+  - stable identity (`operationId`, `toolName`, `exposedName`)
+  - origin (`sourceType`, `sourceReference`)
+  - transport (`httpMethod`, `path`)
+  - effective governance state (`enabled`, exposure, `authRequired`, audit, rate-limit, tags)
+  - canonical input summary (`fieldNames`, input `sources`)
+
 When multiple auth aliases are present (`authRequired`, `security.authRequired`, `security.authenticated`), conflicting values fail validation.
 
 ## Validation behavior

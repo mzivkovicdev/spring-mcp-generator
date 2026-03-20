@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -30,6 +31,7 @@ import dev.markozivkovic.springmcpgenerator.core.validation.GeneratorValidationE
  */
 public class SpringBootMcpProjectGenerator implements ProjectGenerator {
 
+    private static final String GOVERNANCE_MANIFEST_SCHEMA_VERSION = "governance-manifest-v1";
     private static final Set<String> SUPPORTED_RUNTIME_HTTP_METHODS = Set.of("GET", "POST", "PUT", "PATCH", "DELETE");
     private static final Set<String> SUPPORTED_RUNTIME_REQUEST_BODY_METHODS = Set.of("POST", "PUT", "PATCH");
     private static final String SUPPORTED_RUNTIME_HTTP_METHODS_TEXT = "GET, POST, PUT, PATCH, DELETE";
@@ -65,17 +67,25 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
         final GeneratorProjectSpec project = spec.projectSpec();
         final String basePackagePath = packageToPath(project.basePackage());
         final String applicationClassName = toClassName(project.artifactId()) + "Application";
+        final String sourceType = spec.sourceType();
 
         final List<ToolTemplateModel> tools = spec.mcpServerSpec().tools().stream()
                 .sorted(Comparator.comparing(ToolDefinition::toolName))
                 .map(this::toToolTemplateModel)
+                .toList();
+        final List<GovernanceManifestToolModel> governanceManifestTools = spec.mcpServerSpec().tools().stream()
+                .sorted(Comparator.comparing(ToolDefinition::toolName))
+                .map(tool -> toGovernanceManifestToolModel(tool, sourceType))
                 .toList();
 
         final Map<String, Object> baseModel = Map.of(
                 "project", project,
                 "server", spec.mcpServerSpec(),
                 "applicationClassName", applicationClassName,
-                "tools", tools
+                "tools", tools,
+                "governanceManifestSchemaVersion", GOVERNANCE_MANIFEST_SCHEMA_VERSION,
+                "governanceSourceType", sourceType,
+                "governanceManifestTools", governanceManifestTools
         );
 
         final List<GenerationFile> files = new ArrayList<>();
@@ -83,6 +93,8 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
         files.add(new GenerationFile("README.md", templateRenderer.render("project/README.md.ftl", baseModel)));
         files.add(new GenerationFile("src/main/resources/application.yml",
                 templateRenderer.render("project/application.yml.ftl", baseModel)));
+        files.add(new GenerationFile("src/main/resources/governance-manifest.json",
+                templateRenderer.render("project/governance-manifest.json.ftl", baseModel)));
 
         files.add(new GenerationFile(
                 "src/main/java/" + basePackagePath + "/" + applicationClassName + ".java",
@@ -340,6 +352,45 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
         );
     }
 
+    private GovernanceManifestToolModel toGovernanceManifestToolModel(
+            final ToolDefinition tool,
+            final String sourceType
+    ) {
+        List<String> inputFieldNames = tool.inputSchema().fields().stream()
+                .map(SchemaField::name)
+                .toList();
+        List<String> inputSources = distinctInputSources(tool.inputSchema().fields());
+
+        return new GovernanceManifestToolModel(
+                tool.operationId(),
+                tool.toolName(),
+                tool.exposedName(),
+                sourceType,
+                tool.operationId(),
+                tool.httpMethod().toUpperCase(Locale.ROOT),
+                tool.path(),
+                tool.enabled(),
+                tool.exposurePolicy().exposed(),
+                tool.exposurePolicy().level(),
+                tool.authRequired(),
+                tool.auditPolicy().enabled(),
+                tool.auditPolicy().maskFields(),
+                tool.rateLimitPolicy().requestsPerMinute(),
+                tool.tags(),
+                inputFieldNames,
+                inputSources
+        );
+    }
+
+    private List<String> distinctInputSources(List<SchemaField> fields) {
+        LinkedHashSet<String> ordered = new LinkedHashSet<>();
+        fields.stream()
+                .map(SchemaField::source)
+                .filter(Objects::nonNull)
+                .forEach(ordered::add);
+        return List.copyOf(ordered);
+    }
+
     /**
      * Transforms a canonical schema field into a FreeMarker template model.
      *
@@ -556,6 +607,27 @@ public class SpringBootMcpProjectGenerator implements ProjectGenerator {
             List<ClientParameterTemplateModel> queryFields,
             List<ClientHeaderTemplateModel> headerFields,
             List<ClientBodyFieldTemplateModel> bodyFields
+    ) {
+    }
+
+    public record GovernanceManifestToolModel(
+            String operationId,
+            String toolName,
+            String exposedName,
+            String sourceType,
+            String sourceReference,
+            String httpMethod,
+            String path,
+            boolean enabled,
+            boolean exposed,
+            String exposureLevel,
+            boolean authRequired,
+            boolean auditEnabled,
+            List<String> auditMaskFields,
+            Integer requestsPerMinute,
+            List<String> tags,
+            List<String> inputFieldNames,
+            List<String> inputSources
     ) {
     }
 

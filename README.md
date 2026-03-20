@@ -31,6 +31,7 @@ Implemented capability areas:
 - shared governance/security metadata (exposure, auth, audit, rate-limit, tags)
 - generated runtime governance hooks (authorizer/audit/rate-limit/invocation orchestration)
 - Spring-friendly default governance bean wiring with safe override hooks (`@ConditionalOnMissingBean`)
+- generated governance manifest (`src/main/resources/governance-manifest.json`) with effective tool inventory
 - deterministic analysis export for controllers/services (JSON)
 - incremental regeneration with added/changed/unchanged/skipped reporting
 - merge-safe generation with ownership/conflict reporting

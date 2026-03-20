@@ -76,7 +76,7 @@ public class OpenApiCanonicalModelReader implements CanonicalModelReader {
         String serverName = pick(overrides.mcp().server().name(), projectSpec.artifactId());
         String serverVersion = pick(overrides.mcp().server().version(), projectSpec.version());
 
-        return new GeneratorSpec(projectSpec, new McpServerSpec(serverName, serverVersion, tools));
+        return new GeneratorSpec(projectSpec, new McpServerSpec(serverName, serverVersion, tools), "openapi");
     }
 
     private OpenAPI parseOpenApi(Path input) {

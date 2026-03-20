@@ -103,7 +103,8 @@ public class SpringServiceCanonicalModelReader implements CanonicalModelReader {
 
         return new GeneratorSpec(
                 projectSpec,
-                new McpServerSpec(serverName, serverVersion, tools)
+                new McpServerSpec(serverName, serverVersion, tools),
+                "service"
         );
     }
 

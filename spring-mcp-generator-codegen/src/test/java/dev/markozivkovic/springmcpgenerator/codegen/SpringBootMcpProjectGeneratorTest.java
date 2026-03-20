@@ -38,6 +38,7 @@ class SpringBootMcpProjectGeneratorTest {
         final List<GenerationFile> plannedFiles = generator.plan(spec);
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().equals("pom.xml")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().equals("README.md")));
+        assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().equals("src/main/resources/governance-manifest.json")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("client/UpstreamApiClient.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("tools/CreateOrderToolHandler.java")));
         assertTrue(plannedFiles.stream().anyMatch(f -> f.relativePath().endsWith("tools/ListOrdersToolHandler.java")));
@@ -105,6 +106,7 @@ class SpringBootMcpProjectGeneratorTest {
         final Path mcpConfig = tempDir.resolve(
                 "src/main/java/dev/markozivkovic/generated/orders/config/McpServerConfiguration.java");
         final Path appConfig = tempDir.resolve("src/main/resources/application.yml");
+        final Path governanceManifest = tempDir.resolve("src/main/resources/governance-manifest.json");
 
         assertTrue(Files.exists(client));
         assertTrue(Files.exists(createHandler));
@@ -129,6 +131,7 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(Files.exists(rateLimiter));
         assertTrue(Files.exists(mcpConfig));
         assertTrue(Files.exists(appConfig));
+        assertTrue(Files.exists(governanceManifest));
 
         final String clientContent = Files.readString(client);
         final String createHandlerContent = Files.readString(createHandler);
@@ -153,6 +156,7 @@ class SpringBootMcpProjectGeneratorTest {
         final String rateLimiterContent = Files.readString(rateLimiter);
         final String mcpConfigContent = Files.readString(mcpConfig);
         final String appConfigContent = Files.readString(appConfig);
+        final String governanceManifestContent = Files.readString(governanceManifest);
 
         assertTrue(clientContent.contains("case \"createOrder\" -> createOrder(safeInput);"));
         assertTrue(clientContent.contains("case \"listOrders\" -> listOrders(safeInput);"));
@@ -242,6 +246,19 @@ class SpringBootMcpProjectGeneratorTest {
         assertTrue(appConfigContent.contains("base-url: http://localhost:8080"));
         assertTrue(appConfigContent.contains("connect-timeout-ms: 1000"));
         assertTrue(appConfigContent.contains("read-timeout-ms: 3000"));
+        assertTrue(governanceManifestContent.contains("\"schemaVersion\": \"governance-manifest-v1\""));
+        assertTrue(governanceManifestContent.contains("\"sourceType\": \"openapi\""));
+        assertTrue(governanceManifestContent.contains("\"operationId\": \"createOrder\""));
+        assertTrue(governanceManifestContent.contains("\"toolName\": \"createOrder\""));
+        assertTrue(governanceManifestContent.contains("\"exposedName\": \"createOrder\""));
+        assertTrue(governanceManifestContent.contains("\"authRequired\": true"));
+        assertTrue(governanceManifestContent.contains("\"maskFields\": [\"creditCardNumber\"]"));
+        assertTrue(governanceManifestContent.contains("\"requestsPerMinute\": 30"));
+        assertTrue(governanceManifestContent.contains("\"tags\": [\"orders\"]"));
+        assertTrue(governanceManifestContent.contains("\"sources\": [\"requestBody\"]"));
+        assertTrue(governanceManifestContent.contains("\"sources\": [\"path\", \"query\"]"));
+        assertTrue(governanceManifestContent.indexOf("\"toolName\": \"deleteOrder\"")
+                < governanceManifestContent.indexOf("\"toolName\": \"listOrders\""));
     }
 
     @Test
@@ -536,6 +553,6 @@ class SpringBootMcpProjectGeneratorTest {
                 "Generated MCP server"
         );
 
-        return new GeneratorSpec(projectSpec, new McpServerSpec("order-mcp-server", "0.1.0", List.of(tools)));
+        return new GeneratorSpec(projectSpec, new McpServerSpec("order-mcp-server", "0.1.0", List.of(tools)), "openapi");
     }
 }

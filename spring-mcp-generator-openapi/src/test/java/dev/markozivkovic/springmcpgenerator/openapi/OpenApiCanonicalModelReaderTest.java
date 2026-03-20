@@ -51,6 +51,7 @@ class OpenApiCanonicalModelReaderTest {
 
         GeneratorSpec spec = new OpenApiCanonicalModelReader().read(openApi, null, defaults());
 
+        assertEquals("openapi", spec.sourceType());
         assertEquals(2, spec.mcpServerSpec().tools().size());
         assertEquals(List.of("create_order", "list_orders"),
                 spec.mcpServerSpec().tools().stream().map(ToolDefinition::toolName).toList());

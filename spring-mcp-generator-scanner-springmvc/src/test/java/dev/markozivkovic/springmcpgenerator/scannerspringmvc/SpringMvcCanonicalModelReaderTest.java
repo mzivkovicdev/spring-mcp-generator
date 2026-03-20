@@ -62,6 +62,7 @@ class SpringMvcCanonicalModelReaderTest {
         );
 
         GeneratorSpec spec = reader.read(sourceRoot, null, defaults());
+        assertEquals("controller", spec.sourceType());
         assertEquals(1, spec.mcpServerSpec().tools().size());
         assertEquals("MixedController.ok", spec.mcpServerSpec().tools().get(0).operationId());
     }

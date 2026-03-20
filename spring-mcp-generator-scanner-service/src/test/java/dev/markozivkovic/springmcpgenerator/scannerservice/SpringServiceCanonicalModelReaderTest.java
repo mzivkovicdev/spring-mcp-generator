@@ -62,6 +62,7 @@ class SpringServiceCanonicalModelReaderTest {
         );
 
         GeneratorSpec spec = reader.read(sourceRoot, null, defaults());
+        assertEquals("service", spec.sourceType());
         assertEquals(1, spec.mcpServerSpec().tools().size());
         assertEquals("MixedService.ok", spec.mcpServerSpec().tools().get(0).operationId());
     }

@@ -56,9 +56,13 @@ class GeneratedProjectSmokeFixturesIntegrationTest {
         );
 
         String createHandler = Files.readString(javaFile(output, basePackage, "tools/CreateOrderToolHandler.java"));
+        String manifest = Files.readString(output.resolve("src/main/resources/governance-manifest.json"));
         assertTrue(createHandler.contains("\"internal\""), "OpenAPI smoke fixture did not propagate exposure metadata.");
         assertTrue(createHandler.contains("List.of(\"customerId\")"),
                 "OpenAPI smoke fixture did not propagate audit mask fields.");
+        assertTrue(manifest.contains("\"schemaVersion\": \"governance-manifest-v1\""));
+        assertTrue(manifest.contains("\"sourceType\": \"openapi\""));
+        assertTrue(manifest.contains("\"toolCount\": 3"));
 
         assertGeneratedProjectBuilds("openapi", output);
     }
@@ -92,10 +96,13 @@ class GeneratedProjectSmokeFixturesIntegrationTest {
 
         String createHandler = Files.readString(
                 javaFile(output, basePackage, "tools/OrdersControllerCreateOrderToolHandler.java"));
+        String manifest = Files.readString(output.resolve("src/main/resources/governance-manifest.json"));
         assertTrue(createHandler.contains("\"internal\""),
                 "Controller smoke fixture did not propagate exposure metadata.");
         assertTrue(createHandler.contains("List.of(\"customerId\")"),
                 "Controller smoke fixture did not propagate audit mask fields.");
+        assertTrue(manifest.contains("\"sourceType\": \"controller\""));
+        assertTrue(manifest.contains("\"toolCount\": 2"));
 
         assertGeneratedProjectBuilds("controller", output);
     }
@@ -129,10 +136,13 @@ class GeneratedProjectSmokeFixturesIntegrationTest {
 
         String createHandler = Files.readString(
                 javaFile(output, basePackage, "tools/OrdersServiceCreateOrderToolHandler.java"));
+        String manifest = Files.readString(output.resolve("src/main/resources/governance-manifest.json"));
         assertTrue(createHandler.contains("\"internal\""),
                 "Service smoke fixture did not propagate exposure metadata.");
         assertTrue(createHandler.contains("List.of(\"request.customerId\")"),
                 "Service smoke fixture did not propagate audit mask fields.");
+        assertTrue(manifest.contains("\"sourceType\": \"service\""));
+        assertTrue(manifest.contains("\"toolCount\": 2"));
 
         assertGeneratedProjectBuilds("service", output);
     }
@@ -166,6 +176,8 @@ class GeneratedProjectSmokeFixturesIntegrationTest {
                 "Fixture '" + fixtureName + "' did not generate README.md at " + output + ".");
         assertTrue(Files.exists(output.resolve("src/main/resources/application.yml")),
                 "Fixture '" + fixtureName + "' did not generate application.yml at " + output + ".");
+        assertTrue(Files.exists(output.resolve("src/main/resources/governance-manifest.json")),
+                "Fixture '" + fixtureName + "' did not generate governance manifest at " + output + ".");
 
         assertTrue(Files.exists(javaFile(output, basePackage, applicationClassName + ".java")),
                 "Fixture '" + fixtureName + "' did not generate application class '" + applicationClassName + "'.");
